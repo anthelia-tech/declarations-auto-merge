@@ -270,7 +270,7 @@ describe('gate', () => {
     for (const [ title, pullRequest, reason ] of [
       [ 'a draft', { draft: true }, /draft/ ],
       [ 'another base branch', { base: { ref: 'other' } }, /main/ ],
-      [ 'a pull request on hold', { labels: [{ name: 'hold' }] }, /hold/ ],
+      [ 'a pull request with the "no auto-merge" label', { labels: [{ name: 'no auto-merge' }] }, /"no auto-merge" label/ ],
       [ 'native auto-merge', { auto_merge: { merge_method: 'squash' } }, /auto-merge/ ],
     ]) {
       it(`refuses ${title}`, () => {

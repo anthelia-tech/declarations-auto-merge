@@ -44,7 +44,7 @@ describe('comment', () => {
       assert.match(commentOn(eligible('selected'), { validation: 'failure' }), /does not pass validation.*`auto-merge` check/);
     });
 
-    for (const reason of [ 'the pull request is a draft', 'the pull request is on hold', 'the pull request changed while it was being evaluated', 'the evaluation could not be completed' ]) {
+    for (const reason of [ 'the pull request is a draft', 'the pull request has the "no auto-merge" label', 'the pull request changed while it was being evaluated', 'the evaluation could not be completed' ]) {
       it(`does not comment when ${reason}`, () => {
         assert.equal(commentOn(refused(reason), { hasComment: true }), null);
       });

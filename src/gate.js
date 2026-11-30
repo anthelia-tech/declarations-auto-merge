@@ -11,6 +11,8 @@ const REGULAR_FILE_MODE = '100644';
 const SELECTOR_KEYS = [ 'select', 'remove', 'executeClientScripts' ];
 const VALID_UNTIL_FORMAT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/;
 const IPV4_FORMAT = /^\d+(\.\d+){3}$/;
+// Put by a maintainer on a pull request that has to be reviewed by a person, even though it meets the criteria
+export const NO_AUTO_MERGE_LABEL = 'no auto-merge';
 
 export const DEFAULT_LIMITS = { files: 10, fileBytes: 200_000, depth: 32, urlLength: 2048, combine: 20 };
 
@@ -362,8 +364,8 @@ export function checkState(pullRequest) {
     refuse('the pull request does not target main');
   }
 
-  if ((pullRequest.labels ?? []).some(label => label.name === 'hold')) {
-    refuse('the pull request is on hold');
+  if ((pullRequest.labels ?? []).some(label => label.name === NO_AUTO_MERGE_LABEL)) {
+    refuse(`the pull request has the "${NO_AUTO_MERGE_LABEL}" label`);
   }
 
   if (pullRequest.auto_merge) {

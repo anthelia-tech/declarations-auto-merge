@@ -18,7 +18,7 @@ const LEFT_TO_A_MAINTAINER = [
 // Refusals that say nothing about the content: the pull request is left without a comment
 const NOT_COMMENTED = [
   /is a draft/,
-  /is on hold/,
+  /has the "no auto-merge" label/,
   /changed while it was being evaluated/,
   /could not be completed/,
 ];
