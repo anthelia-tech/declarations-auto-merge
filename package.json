@@ -1,0 +1,13 @@
+{
+  "name": "declarations-auto-merge",
+  "private": true,
+  "description": "Merge automatically the pull requests that only fix the declarations of an Open Terms Archive collection",
+  "type": "module",
+  "license": "EUPL-1.2",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node --test"
+  }
+}
