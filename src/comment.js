@@ -27,25 +27,37 @@ function body(...paragraphs) {
   return [ COMMENT_MARKER, HEADER, ...paragraphs ].join('\n\n');
 }
 
-function changesOf({ services = [] }) {
-  const documents = services.map(({ id, types = [] }) => (types.length ? `${id} (${types.join(', ')})` : id)).join('; ');
+function list(items) {
+  return items.length > 1 ? `${items.slice(0, -1).join(', ')} and ${items.at(-1)}` : items[0] ?? '';
+}
 
-  return `it only changes how documents that are already tracked are extracted${documents ? `, for ${documents}` : ''}`;
+// "the Terms of Service and Privacy Policy of A and the Imprint of B", in the words of a person rather than of the rules
+function documentsOf({ services = [] }) {
+  const count = services.reduce((total, { types = [] }) => total + Math.max(types.length, 1), 0);
+  const names = list(services.map(({ id, types = [] }) => (types.length ? `the ${list(types)} of ${id}` : `the documents of ${id}`)));
+
+  return count > 1
+    ? { names, tracked: 'documents we already track', these: 'these documents', are: 'are' }
+    : { names, tracked: 'a document we already track', these: 'this document', are: 'is' };
+}
+
+function criteriaOf(criteriaUrl) {
+  return criteriaUrl ? `[the criteria for an automatic merge](${criteriaUrl})` : 'the criteria for an automatic merge';
 }
 
 // Written once the pull request is merged, so that the pull request tells why nobody reviewed it, and that a review is still welcome
 export function mergedComment(decision, { runUrl, criteriaUrl }) {
-  const criteria = criteriaUrl ? `[the criteria for an automatic merge](${criteriaUrl})` : 'the criteria for an automatic merge';
+  const documents = documentsOf(decision);
 
   return body(
-    `This pull request was merged automatically, because it meets ${criteria}: ${changesOf(decision)}, and its declarations pass validation with the engine of the main branch.`,
-    'It was not reviewed by a person, and such a review remains useful: if you see a problem in this change, please say so in a comment or open a pull request to fix it.',
-    `See [the run that merged it](${runUrl}).`,
+    `Thank you for this contribution! It was merged automatically, as it meets ${criteriaOf(criteriaUrl)}: it only adjusts how we extract ${documents.names}, ${documents.tracked}, and we checked that ${documents.these} can still be fetched and read.`,
+    `No one has reviewed it yet, though, and a second look is always welcome: if the next version recorded for ${documents.these} looks wrong, please open an issue or propose a fix in a new pull request.`,
+    `[Details of the automatic merge](${runUrl})`,
   );
 }
 
 // Returns the body of the comment, or null to leave the pull request as it is. Every pull request that is evaluated is told where it stands, including the one that will be merged
-export function commentFor(decision, { validation }) {
+export function commentFor(decision, { validation, criteriaUrl }) {
   if (!decision.eligible) {
     if (NOT_COMMENTED.some(pattern => pattern.test(decision.reason))) {
       return null;
@@ -58,12 +70,15 @@ export function commentFor(decision, { validation }) {
     return body(`This pull request is not merged automatically: ${decision.reason}.`, nextStep);
   }
 
+  const documents = documentsOf(decision);
+  const meets = `This pull request can be merged automatically, as it meets ${criteriaOf(criteriaUrl)}: it only adjusts how we extract ${documents.names}, ${documents.tracked}.`;
+
   if (decision.validation === 'deferred') {
-    return body(`This pull request can be merged automatically: ${changesOf(decision)}. It is waiting for its validation, which runs within the next hours.`);
+    return body(`${meets} We still have to check that ${documents.these} can be fetched and read, which happens within the next hours.`);
   }
 
   if (validation === 'success') {
-    return body(`This pull request can be merged automatically: ${changesOf(decision)}, and the declarations pass validation with the engine of the main branch. It will be merged within the next hours.`);
+    return body(`${meets} We checked that ${documents.these} can still be fetched and read: it will be merged within the next hours.`);
   }
 
   // Also said on later runs, which skip a commit whose validation already failed: the comment then still holds the reason, whatever it said before. It points to the status rather than to a run, so that it reads the same on every run

@@ -165,6 +165,8 @@ jobs:
       - name: Set the status and the comment of each pull request
         env:
           GITHUB_TOKEN: ${{ github.token }}
+          AUTO_MERGE_REPOSITORY: ${{ job.workflow_repository }}
+          AUTO_MERGE_SHA: ${{ job.workflow_sha }}
         run: node .auto-merge/src/report.js --decisions decisions.json
 
   merge:

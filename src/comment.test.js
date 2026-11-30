@@ -64,15 +64,21 @@ describe('comment', () => {
       const text = commentOn({ ...eligible('selected'), services: [{ id: 'Forbes', types: ['Privacy Policy'] }] }, { validation: 'success' });
 
       assert.ok(text.startsWith(COMMENT_MARKER));
-      assert.match(text, /can be merged automatically: it only changes how documents that are already tracked are extracted, for Forbes \(Privacy Policy\)/);
-      assert.match(text, /will be merged within the next hours/);
+      assert.match(text, /can be merged automatically, as it meets the criteria for an automatic merge: it only adjusts how we extract the Privacy Policy of Forbes, a document we already track\./);
+      assert.match(text, /We checked that this document can still be fetched and read: it will be merged within the next hours\./);
     });
 
-    it('tells a pull request waiting for validation that it can be merged', () => {
+    it('tells a pull request waiting for validation that it can be merged, naming every document it changes', () => {
       const text = commentOn({ ...eligible('deferred'), services: [ { id: 'A', types: [ 'Terms of Service', 'Privacy Policy' ] }, { id: 'B', types: ['Imprint'] } ] });
 
-      assert.match(text, /for A \(Terms of Service, Privacy Policy\); B \(Imprint\)/);
-      assert.match(text, /waiting for its validation/);
+      assert.match(text, /we extract the Terms of Service and Privacy Policy of A and the Imprint of B, documents we already track\./);
+      assert.match(text, /We still have to check that these documents can be fetched and read/);
+    });
+
+    it('links to the criteria when their address is known', () => {
+      const text = commentFor({ ...eligible('selected'), services: [{ id: 'Forbes', types: ['Privacy Policy'] }] }, { validation: 'success', criteriaUrl: 'https://example.com/criteria' });
+
+      assert.match(text, /\[the criteria for an automatic merge\]\(https:\/\/example\.com\/criteria\)/);
     });
   });
 
@@ -85,20 +91,20 @@ describe('comment', () => {
       assert.ok(text.startsWith(COMMENT_MARKER));
     });
 
-    it('says that the pull request was merged because it meets the criteria, and what it changes', () => {
-      assert.match(text, /was merged automatically, because it meets \[the criteria for an automatic merge\]\(https:\/\/github\.com\/owner\/auto-merge\/blob\/sha\/README\.md#what-is-merged\): it only changes how documents that are already tracked are extracted, for Forbes \(Privacy Policy\), and its declarations pass validation/);
+    it('thanks the contributor and says that the pull request meets the criteria, and what it changes', () => {
+      assert.match(text, /Thank you for this contribution! It was merged automatically, as it meets \[the criteria for an automatic merge\]\(https:\/\/github\.com\/owner\/auto-merge\/blob\/sha\/README\.md#what-is-merged\): it only adjusts how we extract the Privacy Policy of Forbes, a document we already track, and we checked that this document can still be fetched and read\./);
     });
 
-    it('says that nobody reviewed it and that a review remains useful', () => {
-      assert.match(text, /not reviewed by a person, and such a review remains useful/);
+    it('says that nobody reviewed it and that a second look is welcome', () => {
+      assert.match(text, /No one has reviewed it yet, though, and a second look is always welcome: if the next version recorded for this document looks wrong, please open an issue or propose a fix in a new pull request\./);
     });
 
     it('links to the run that merged it', () => {
-      assert.match(text, /\[the run that merged it\]\(https:\/\/github\.com\/owner\/repository\/actions\/runs\/2\)/);
+      assert.match(text, /\[Details of the automatic merge\]\(https:\/\/github\.com\/owner\/repository\/actions\/runs\/2\)/);
     });
 
     it('names the criteria without a link when their address is unknown', () => {
-      assert.match(mergedComment(decision, { runUrl: 'https://example.com' }), /because it meets the criteria for an automatic merge:/);
+      assert.match(mergedComment(decision, { runUrl: 'https://example.com' }), /as it meets the criteria for an automatic merge:/);
     });
   });
 
