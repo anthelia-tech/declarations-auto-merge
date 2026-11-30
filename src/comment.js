@@ -1,7 +1,7 @@
+import { STATUS_CONTEXT } from './github.js';
+
 export const COMMENT_MARKER = '<!-- auto-merge -->';
 export const COMMENT_AUTHOR = 'github-actions[bot]';
-
-const HEADER = '**Automatic merge**';
 
 // Refusals that no change to the pull request can lift: the pull request is outside what merges on its own
 const LEFT_TO_A_MAINTAINER = [
@@ -24,7 +24,7 @@ const NOT_COMMENTED = [
 ];
 
 function body(...paragraphs) {
-  return [ COMMENT_MARKER, HEADER, ...paragraphs ].join('\n\n');
+  return [ COMMENT_MARKER, ...paragraphs ].join('\n\n');
 }
 
 function list(items) {
@@ -97,7 +97,7 @@ export function commentFor(decision, { validation, criteriaUrl }) {
 
   // Also said on later runs, which skip a commit whose validation already failed: the comment then still holds the reason, whatever it said before. It points to the status rather than to a run, so that it reads the same on every run
   return body(
-    `${THANKS} It meets ${criteriaOf(criteriaUrl)}, but we could not fetch and read ${documents.names} with this change. The details are behind the "Details" link of the \`auto-merge\` check.`,
+    `${THANKS} It meets ${criteriaOf(criteriaUrl)}, but we could not fetch and read ${documents.names} with this change. The details are behind the "Details" link of the \`${STATUS_CONTEXT}\` check.`,
     `Once you update the pull request, it will be checked again within the hour. If the page cannot be reached from the servers of GitHub, ${MAINTAINER_REVIEW}.`,
   );
 }

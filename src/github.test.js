@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { afterEach, describe, it, mock } from 'node:test';
 
-import { createGitHub, ownApproval, setStatus, STATUS_CONTEXT, validationConclusions, validationJobName } from './github.js';
+import { createGitHub, ownApproval, setStatus, STATUS_CONTEXT, validationConclusions, validationJobName, validationJobs } from './github.js';
 
 const github = createGitHub({ token: 'token', repository: 'owner/repository' });
 
@@ -69,6 +69,12 @@ describe('github', () => {
       const conclusions = await validationConclusions(fakeGitHub([{ name: 'auto-merge / validate (#1)', conclusion: 'success' }]), 1);
 
       assert.equal(conclusions.get(validationJobName(1)), 'success');
+    });
+
+    it('gives the address of the log of a validation, for the link of its status', async () => {
+      const jobs = await validationJobs(fakeGitHub([{ name: 'auto-merge / validate (#5)', conclusion: 'failure', html_url: 'https://github.com/owner/repository/actions/runs/2/job/7' }]), 2);
+
+      assert.deepEqual(jobs.get(validationJobName(5)), { conclusion: 'failure', url: 'https://github.com/owner/repository/actions/runs/2/job/7' });
     });
 
     it('keeps the conclusions of distinct pull requests apart', async () => {
