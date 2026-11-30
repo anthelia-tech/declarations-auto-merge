@@ -13,16 +13,17 @@ describe('comment', () => {
       const text = commentOn(refused('a changed file has also changed on main since the pull request branched off: rebase it'));
 
       assert.ok(text.startsWith(COMMENT_MARKER));
-      assert.match(text, /not merged automatically: a changed file has also changed on main since the pull request branched off: rebase it\./);
-      assert.match(text, /evaluated again within the hour/);
+      assert.match(text, /Thank you for this contribution! It cannot be merged automatically yet, because a changed file has also changed on main since the pull request branched off: rebase it\./);
+      assert.match(text, /Once you update the pull request, it will be checked again within the hour/);
     });
 
     it('says that a maintainer reviews a pull request outside what merges on its own', () => {
       const text = commentOn(refused('the pull request changes something else than JSON files in the declarations directory'));
 
-      assert.match(text, /A maintainer has to review it\./);
+      assert.match(text, /It cannot be merged automatically, because it changes something else than JSON files in the declarations directory: only changes that meet the criteria for an automatic merge are merged without a review\./);
+      assert.match(text, /It needs a review by a maintainer\./);
       assert.doesNotMatch(text, /will review/);
-      assert.doesNotMatch(text, /evaluated again/);
+      assert.doesNotMatch(text, /checked again/);
     });
 
     for (const reason of [
@@ -32,16 +33,18 @@ describe('comment', () => {
       'the pull request changes more than the selectors of a document or its address on the same website',
     ]) {
       it(`leaves to a maintainer a pull request that ${reason.replace('the pull request ', '')}`, () => {
-        assert.match(commentOn(refused(reason)), /A maintainer has to review it\./);
+        assert.match(commentOn(refused(reason)), /It needs a review by a maintainer\./);
       });
     }
 
     it('sends to a maintainer a new address on a host where anyone can publish', () => {
-      assert.match(commentOn(refused('a fetch location changes on a host where anyone can publish')), /A maintainer has to review it\./);
+      assert.match(commentOn(refused('a fetch location changes on a host where anyone can publish')), /It needs a review by a maintainer\./);
     });
 
     it('points to the check when the validation fails', () => {
-      assert.match(commentOn(eligible('selected'), { validation: 'failure' }), /does not pass validation.*`auto-merge` check/);
+      const text = commentOn({ ...eligible('selected'), services: [{ id: 'PayPal', types: ['Privacy Policy'] }] }, { validation: 'failure' });
+
+      assert.match(text, /It meets the criteria for an automatic merge, but we could not fetch and read the Privacy Policy of PayPal with this change\. The details are behind the "Details" link of the `auto-merge` check\./);
     });
 
     for (const reason of [ 'the pull request is a draft', 'the pull request has the "no auto-merge" label', 'the pull request changed while it was being evaluated', 'the evaluation could not be completed' ]) {
@@ -57,14 +60,14 @@ describe('comment', () => {
     });
 
     it('replaces the reason of an earlier refusal once the validation failed', () => {
-      assert.match(commentOn(eligible('failed-before'), { hasComment: true }), /does not pass validation/);
+      assert.match(commentOn(eligible('failed-before'), { hasComment: true }), /we could not fetch and read/);
     });
 
     it('tells a pull request that passes that it will be merged, and what it changes', () => {
       const text = commentOn({ ...eligible('selected'), services: [{ id: 'Forbes', types: ['Privacy Policy'] }] }, { validation: 'success' });
 
       assert.ok(text.startsWith(COMMENT_MARKER));
-      assert.match(text, /can be merged automatically, as it meets the criteria for an automatic merge: it only adjusts how we extract the Privacy Policy of Forbes, a document we already track\./);
+      assert.match(text, /Thank you for this contribution! It can be merged automatically, as it meets the criteria for an automatic merge: it only adjusts how we extract the Privacy Policy of Forbes, a document we already track\./);
       assert.match(text, /We checked that this document can still be fetched and read: it will be merged within the next hours\./);
     });
 

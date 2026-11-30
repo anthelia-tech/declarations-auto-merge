@@ -37,9 +37,17 @@ function documentsOf({ services = [] }) {
   const names = list(services.map(({ id, types = [] }) => (types.length ? `the ${list(types)} of ${id}` : `the documents of ${id}`)));
 
   return count > 1
-    ? { names, tracked: 'documents we already track', these: 'these documents', are: 'are' }
-    : { names, tracked: 'a document we already track', these: 'this document', are: 'is' };
+    ? { names, tracked: 'documents we already track', these: 'these documents' }
+    : { names, tracked: 'a document we already track', these: 'this document' };
 }
+
+// The reasons of the rules name "the pull request", which the comment, written on the pull request, calls "it"
+function reasonOf({ reason }) {
+  return reason.replace(/^the pull request /, 'it ');
+}
+
+const THANKS = 'Thank you for this contribution!';
+const MAINTAINER_REVIEW = 'it needs a review by a maintainer';
 
 function criteriaOf(criteriaUrl) {
   return criteriaUrl ? `[the criteria for an automatic merge](${criteriaUrl})` : 'the criteria for an automatic merge';
@@ -50,7 +58,7 @@ export function mergedComment(decision, { runUrl, criteriaUrl }) {
   const documents = documentsOf(decision);
 
   return body(
-    `Thank you for this contribution! It was merged automatically, as it meets ${criteriaOf(criteriaUrl)}: it only adjusts how we extract ${documents.names}, ${documents.tracked}, and we checked that ${documents.these} can still be fetched and read.`,
+    `${THANKS} It was merged automatically, as it meets ${criteriaOf(criteriaUrl)}: it only adjusts how we extract ${documents.names}, ${documents.tracked}, and we checked that ${documents.these} can still be fetched and read.`,
     `No one has reviewed it yet, though, and a second look is always welcome: if the next version recorded for ${documents.these} looks wrong, please open an issue or propose a fix in a new pull request.`,
     `[Details of the automatic merge](${runUrl})`,
   );
@@ -63,15 +71,21 @@ export function commentFor(decision, { validation, criteriaUrl }) {
       return null;
     }
 
-    const nextStep = LEFT_TO_A_MAINTAINER.some(pattern => pattern.test(decision.reason))
-      ? 'A maintainer has to review it.'
-      : 'Once the pull request is updated, it is evaluated again within the hour. If the change cannot follow this rule, a maintainer has to review it.';
+    if (LEFT_TO_A_MAINTAINER.some(pattern => pattern.test(decision.reason))) {
+      return body(
+        `${THANKS} It cannot be merged automatically, because ${reasonOf(decision)}: only changes that meet ${criteriaOf(criteriaUrl)} are merged without a review.`,
+        `${MAINTAINER_REVIEW[0].toUpperCase()}${MAINTAINER_REVIEW.slice(1)}.`,
+      );
+    }
 
-    return body(`This pull request is not merged automatically: ${decision.reason}.`, nextStep);
+    return body(
+      `${THANKS} It cannot be merged automatically yet, because ${reasonOf(decision)}.`,
+      `Once you update the pull request, it will be checked again within the hour. If the change cannot be made this way, ${MAINTAINER_REVIEW}.`,
+    );
   }
 
   const documents = documentsOf(decision);
-  const meets = `This pull request can be merged automatically, as it meets ${criteriaOf(criteriaUrl)}: it only adjusts how we extract ${documents.names}, ${documents.tracked}.`;
+  const meets = `${THANKS} It can be merged automatically, as it meets ${criteriaOf(criteriaUrl)}: it only adjusts how we extract ${documents.names}, ${documents.tracked}.`;
 
   if (decision.validation === 'deferred') {
     return body(`${meets} We still have to check that ${documents.these} can be fetched and read, which happens within the next hours.`);
@@ -83,8 +97,8 @@ export function commentFor(decision, { validation, criteriaUrl }) {
 
   // Also said on later runs, which skip a commit whose validation already failed: the comment then still holds the reason, whatever it said before. It points to the status rather than to a run, so that it reads the same on every run
   return body(
-    'This pull request is not merged automatically: the declaration does not pass validation with the engine of the main branch. The details are behind the "Details" link of the `auto-merge` check.',
-    'Once the pull request is updated, it is validated again within the hour. If the page cannot be reached from the servers of GitHub, a maintainer has to review it.',
+    `${THANKS} It meets ${criteriaOf(criteriaUrl)}, but we could not fetch and read ${documents.names} with this change. The details are behind the "Details" link of the \`auto-merge\` check.`,
+    `Once you update the pull request, it will be checked again within the hour. If the page cannot be reached from the servers of GitHub, ${MAINTAINER_REVIEW}.`,
   );
 }
 
