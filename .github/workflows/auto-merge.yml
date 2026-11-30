@@ -224,4 +224,6 @@ jobs:
           MERGE_BOT: ${{ steps.app.outputs.app-slug }}[bot]
           LIMIT: ${{ inputs.merge-limit }}
           CONFIG: ${{ inputs.config }}
+          AUTO_MERGE_REPOSITORY: ${{ job.workflow_repository }}
+          AUTO_MERGE_SHA: ${{ job.workflow_sha }}
         run: node .auto-merge/src/merge.js --decisions decisions.json --limit "$LIMIT" ${CONFIG:+--config "$CONFIG"}

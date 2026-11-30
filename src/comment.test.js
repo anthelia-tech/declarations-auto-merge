@@ -78,19 +78,27 @@ describe('comment', () => {
 
   describe('merged pull request', () => {
     const decision = { number: 3, eligible: true, headSha: '09f8be9aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', services: [{ id: 'Forbes', types: ['Privacy Policy'] }] };
-    const text = mergedComment(decision, { runUrl: 'https://github.com/owner/repository/actions/runs/2' });
+    const criteriaUrl = 'https://github.com/owner/auto-merge/blob/sha/README.md#what-is-merged';
+    const text = mergedComment(decision, { runUrl: 'https://github.com/owner/repository/actions/runs/2', criteriaUrl });
 
     it('replaces the comment of the pull request, as the comments of the other runs do', () => {
       assert.ok(text.startsWith(COMMENT_MARKER));
     });
 
-    it('says why the pull request was merged without a reviewer', () => {
-      assert.match(text, /was merged automatically: it only changes how documents that are already tracked are extracted, for Forbes \(Privacy Policy\), and the declarations of commit 09f8be9 pass validation/);
+    it('says that the pull request was merged because it meets the criteria, and what it changes', () => {
+      assert.match(text, /was merged automatically, because it meets \[the criteria for an automatic merge\]\(https:\/\/github\.com\/owner\/auto-merge\/blob\/sha\/README\.md#what-is-merged\): it only changes how documents that are already tracked are extracted, for Forbes \(Privacy Policy\), and its declarations pass validation/);
     });
 
-    it('links to the run that merged it and tells how to keep a pull request from being merged', () => {
+    it('says that nobody reviewed it and that a review remains useful', () => {
+      assert.match(text, /not reviewed by a person, and such a review remains useful/);
+    });
+
+    it('links to the run that merged it', () => {
       assert.match(text, /\[the run that merged it\]\(https:\/\/github\.com\/owner\/repository\/actions\/runs\/2\)/);
-      assert.match(text, /`hold` label/);
+    });
+
+    it('names the criteria without a link when their address is unknown', () => {
+      assert.match(mergedComment(decision, { runUrl: 'https://example.com' }), /because it meets the criteria for an automatic merge:/);
     });
   });
 

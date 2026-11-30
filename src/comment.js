@@ -33,11 +33,14 @@ function changesOf({ services = [] }) {
   return `it only changes how documents that are already tracked are extracted${documents ? `, for ${documents}` : ''}`;
 }
 
-// Written once the pull request is merged, so that the pull request tells why nobody reviewed it
-export function mergedComment(decision, { runUrl }) {
+// Written once the pull request is merged, so that the pull request tells why nobody reviewed it, and that a review is still welcome
+export function mergedComment(decision, { runUrl, criteriaUrl }) {
+  const criteria = criteriaUrl ? `[the criteria for an automatic merge](${criteriaUrl})` : 'the criteria for an automatic merge';
+
   return body(
-    `This pull request was merged automatically: ${changesOf(decision)}, and the declarations of commit ${decision.headSha.slice(0, 7)} pass validation with the engine of the main branch.`,
-    `See [the run that merged it](${runUrl}). To keep a pull request from being merged automatically, add the \`hold\` label to it.`,
+    `This pull request was merged automatically, because it meets ${criteria}: ${changesOf(decision)}, and its declarations pass validation with the engine of the main branch.`,
+    'It was not reviewed by a person, and such a review remains useful: if you see a problem in this change, please say so in a comment or open a pull request to fix it.',
+    `See [the run that merged it](${runUrl}).`,
   );
 }
 
