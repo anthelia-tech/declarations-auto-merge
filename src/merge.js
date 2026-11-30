@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 
+import { mergedComment, setComment } from './comment.js';
 import { createGit, evaluate, invalidatesValidation } from './gate.js';
 import { createGitHub, ownApproval, validationConclusions, validationJobName } from './github.js';
 
@@ -25,6 +26,9 @@ const reader = createGitHub({ token: process.env.GITHUB_TOKEN, repository: proce
 const merger = createGitHub({ token: process.env.MERGE_TOKEN, repository: process.env.GITHUB_REPOSITORY });
 const conclusions = await validationConclusions(reader, process.env.GITHUB_RUN_ID);
 const git = createGit('.');
+const runUrl = `${process.env.GITHUB_SERVER_URL}/${process.env.GITHUB_REPOSITORY}/actions/runs/${process.env.GITHUB_RUN_ID}`;
+// The criteria are those of the repository of this workflow, at the version that ran
+const criteriaUrl = process.env.AUTO_MERGE_REPOSITORY && process.env.AUTO_MERGE_SHA && `${process.env.GITHUB_SERVER_URL}/${process.env.AUTO_MERGE_REPOSITORY}/blob/${process.env.AUTO_MERGE_SHA}/README.md#what-is-merged`;
 let merged = 0;
 
 // GitHub closes the issues a pull request fixes on behalf of whoever merges it, and the merging application has no right on issues: it is done here instead
@@ -119,6 +123,7 @@ for (const decision of decisions.filter(({ eligible }) => eligible)) {
 
   merged++;
   console.log(`#${decision.number}: merged`);
+  await setComment(reader, decision.number, () => mergedComment(decision, { runUrl, criteriaUrl })).catch(error => console.log(`#${decision.number}: comment not set (${error.message})`));
   await merger.post(`/repos/{repository}/issues/${decision.number}/labels`, { labels: [MERGED_LABEL] }).catch(error => console.log(`#${decision.number}: label not set (${error.message})`));
   await closeLinkedIssues(decision.number).catch(error => console.log(`#${decision.number}: linked issues not closed (${error.message})`));
 }

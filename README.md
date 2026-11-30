@@ -10,7 +10,7 @@ A pull request is merged only when all of these hold:
 - in a declaration, it changes only the selectors of documents (`select`, `remove`, `executeClientScripts`) or their address on the same host, never the name of the service nor the list of its terms types;
 - each modified terms declaration gets exactly one new history entry, added last, equal to the previous declaration, with a `validUntil` date in the past and after the previous entries;
 - a new address uses `https`, a public domain name in canonical form, no IP address, port or credentials, and no host where anyone can publish (see `src/config.json`);
-- it is not a draft, targets `main`, is not labelled `hold`, and none of its files changed on `main` since it branched off;
+- it is not a draft, targets `main`, does not have the `no auto-merge` label, and none of its files changed on `main` since it branched off;
 - the declarations pass `ota lint` and `ota validate` with the engine of the `main` branch of the collection.
 
 ## How it works
@@ -19,8 +19,8 @@ The workflow runs four jobs:
 
 1. **evaluate** reads every open pull request from Git objects, without checking it out nor running any of its code, and applies the rules of `src/gate.js`;
 2. **validate** copies only the files that passed the rules, as plain content, onto the `main` of the collection and runs its engine on them;
-3. **report** sets an `auto-merge` status and a single comment on each pull request;
-4. **merge** evaluates each pull request again just before merging it, then approves it and squash-merges it as a GitHub App, with a title and a message written by the workflow. It closes the issues the pull request fixes and labels it `auto-merged`.
+3. **report** sets an `auto-merge` status and a single comment on each pull request, edited in place on later runs, that tells where it stands: why it is left to a maintainer or to its author, or that it will be merged;
+4. **merge** evaluates each pull request again just before merging it, then approves it and squash-merges it as a GitHub App, with a title and a message written by the workflow. It closes the issues the pull request fixes, labels it `auto-merged`, and replaces its comment with one that says it was merged because it meets the criteria above, without a review by a person, which remains useful.
 
 The scripts are always checked out at the commit of the workflow that runs (`job.workflow_sha`), so pinning the workflow pins the rules as well.
 
@@ -74,6 +74,7 @@ The workflow relies on these settings, without which it could merge what a maint
 - **A protection of `main`** that requires one approving review from a code owner, dismisses stale approvals, and requires the checks of the collection (such as `validate_modified_declarations` and `validate_schema`).
 - **A `CODEOWNERS` file** that owns everything except `/declarations/*.json`, so that the approval of the App is enough for those files only. Filters are code and stay owned.
 - **Squash merging** allowed.
+- **Two labels**: `no auto-merge`, which a maintainer puts on a pull request to have it reviewed by a person even though it meets the criteria, and `auto-merged`, which the workflow puts on the pull requests it merges, so that they can be found and reviewed later.
 
 On a private repository, branch protection and environments require a paid GitHub plan.
 

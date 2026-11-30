@@ -11,6 +11,8 @@ const { values: options } = parseArgs({ options: { decisions: { type: 'string' }
 const { decisions } = JSON.parse(fs.readFileSync(options.decisions));
 const github = createGitHub({ token: process.env.GITHUB_TOKEN, repository: process.env.GITHUB_REPOSITORY });
 const conclusions = await validationConclusions(github, process.env.GITHUB_RUN_ID);
+// The criteria are those of the repository of this workflow, at the version that ran
+const criteriaUrl = process.env.AUTO_MERGE_REPOSITORY && process.env.AUTO_MERGE_SHA && `${process.env.GITHUB_SERVER_URL}/${process.env.AUTO_MERGE_REPOSITORY}/blob/${process.env.AUTO_MERGE_SHA}/README.md#what-is-merged`;
 const runUrl = `${process.env.GITHUB_SERVER_URL}/${process.env.GITHUB_REPOSITORY}/actions/runs/${process.env.GITHUB_RUN_ID}`;
 const rows = [];
 
@@ -39,7 +41,7 @@ for (const decision of decisions) {
   rows.push(`| #${decision.number} | ${passed ? 'pass' : 'fail'} | ${outcome} |`);
 
   try {
-    await setComment(github, decision.number, ({ hasComment }) => commentFor(decision, { validation, hasComment }));
+    await setComment(github, decision.number, () => commentFor(decision, { validation, criteriaUrl }));
   } catch (error) {
     console.error(`#${decision.number}: comment not set (${error.message})`);
     process.exitCode = 1;

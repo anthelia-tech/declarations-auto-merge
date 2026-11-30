@@ -18,7 +18,7 @@ const LEFT_TO_A_MAINTAINER = [
 // Refusals that say nothing about the content: the pull request is left without a comment
 const NOT_COMMENTED = [
   /is a draft/,
-  /is on hold/,
+  /has the "no auto-merge" label/,
   /changed while it was being evaluated/,
   /could not be completed/,
 ];
@@ -27,8 +27,37 @@ function body(...paragraphs) {
   return [ COMMENT_MARKER, HEADER, ...paragraphs ].join('\n\n');
 }
 
-// Returns the body of the comment, or null to leave the pull request as it is. `hasComment` tells whether the pull request already has one, which then has to be kept up to date
-export function commentFor(decision, { validation, hasComment }) {
+function list(items) {
+  return items.length > 1 ? `${items.slice(0, -1).join(', ')} and ${items.at(-1)}` : items[0] ?? '';
+}
+
+// "the Terms of Service and Privacy Policy of A and the Imprint of B", in the words of a person rather than of the rules
+function documentsOf({ services = [] }) {
+  const count = services.reduce((total, { types = [] }) => total + Math.max(types.length, 1), 0);
+  const names = list(services.map(({ id, types = [] }) => (types.length ? `the ${list(types)} of ${id}` : `the documents of ${id}`)));
+
+  return count > 1
+    ? { names, tracked: 'documents we already track', these: 'these documents', are: 'are' }
+    : { names, tracked: 'a document we already track', these: 'this document', are: 'is' };
+}
+
+function criteriaOf(criteriaUrl) {
+  return criteriaUrl ? `[the criteria for an automatic merge](${criteriaUrl})` : 'the criteria for an automatic merge';
+}
+
+// Written once the pull request is merged, so that the pull request tells why nobody reviewed it, and that a review is still welcome
+export function mergedComment(decision, { runUrl, criteriaUrl }) {
+  const documents = documentsOf(decision);
+
+  return body(
+    `Thank you for this contribution! It was merged automatically, as it meets ${criteriaOf(criteriaUrl)}: it only adjusts how we extract ${documents.names}, ${documents.tracked}, and we checked that ${documents.these} can still be fetched and read.`,
+    `No one has reviewed it yet, though, and a second look is always welcome: if the next version recorded for ${documents.these} looks wrong, please open an issue or propose a fix in a new pull request.`,
+    `[Details of the automatic merge](${runUrl})`,
+  );
+}
+
+// Returns the body of the comment, or null to leave the pull request as it is. Every pull request that is evaluated is told where it stands, including the one that will be merged
+export function commentFor(decision, { validation, criteriaUrl }) {
   if (!decision.eligible) {
     if (NOT_COMMENTED.some(pattern => pattern.test(decision.reason))) {
       return null;
@@ -41,12 +70,15 @@ export function commentFor(decision, { validation, hasComment }) {
     return body(`This pull request is not merged automatically: ${decision.reason}.`, nextStep);
   }
 
+  const documents = documentsOf(decision);
+  const meets = `This pull request can be merged automatically, as it meets ${criteriaOf(criteriaUrl)}: it only adjusts how we extract ${documents.names}, ${documents.tracked}.`;
+
   if (decision.validation === 'deferred') {
-    return hasComment ? body('This pull request is waiting for its validation, which runs within the next hours.') : null;
+    return body(`${meets} We still have to check that ${documents.these} can be fetched and read, which happens within the next hours.`);
   }
 
   if (validation === 'success') {
-    return hasComment ? body('The tests pass: this pull request will be merged automatically.') : null;
+    return body(`${meets} We checked that ${documents.these} can still be fetched and read: it will be merged within the next hours.`);
   }
 
   // Also said on later runs, which skip a commit whose validation already failed: the comment then still holds the reason, whatever it said before. It points to the status rather than to a run, so that it reads the same on every run

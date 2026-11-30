@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it, mock } from 'node:test';
 
-import { COMMENT_AUTHOR, COMMENT_MARKER, commentFor, setComment } from './comment.js';
+import { COMMENT_AUTHOR, COMMENT_MARKER, commentFor, mergedComment, setComment } from './comment.js';
 
 const refused = reason => ({ number: 1, eligible: false, reason });
 const eligible = validation => ({ number: 1, eligible: true, withinScope: true, validation });
@@ -44,7 +44,7 @@ describe('comment', () => {
       assert.match(commentOn(eligible('selected'), { validation: 'failure' }), /does not pass validation.*`auto-merge` check/);
     });
 
-    for (const reason of [ 'the pull request is a draft', 'the pull request is on hold', 'the pull request changed while it was being evaluated', 'the evaluation could not be completed' ]) {
+    for (const reason of [ 'the pull request is a draft', 'the pull request has the "no auto-merge" label', 'the pull request changed while it was being evaluated', 'the evaluation could not be completed' ]) {
       it(`does not comment when ${reason}`, () => {
         assert.equal(commentOn(refused(reason), { hasComment: true }), null);
       });
@@ -60,14 +60,51 @@ describe('comment', () => {
       assert.match(commentOn(eligible('failed-before'), { hasComment: true }), /does not pass validation/);
     });
 
-    it('does not comment a pull request that passes, unless a comment has to be corrected', () => {
-      assert.equal(commentOn(eligible('selected'), { validation: 'success' }), null);
-      assert.match(commentOn(eligible('selected'), { validation: 'success', hasComment: true }), /will be merged automatically/);
+    it('tells a pull request that passes that it will be merged, and what it changes', () => {
+      const text = commentOn({ ...eligible('selected'), services: [{ id: 'Forbes', types: ['Privacy Policy'] }] }, { validation: 'success' });
+
+      assert.ok(text.startsWith(COMMENT_MARKER));
+      assert.match(text, /can be merged automatically, as it meets the criteria for an automatic merge: it only adjusts how we extract the Privacy Policy of Forbes, a document we already track\./);
+      assert.match(text, /We checked that this document can still be fetched and read: it will be merged within the next hours\./);
     });
 
-    it('does not comment a pull request waiting for validation, unless a comment has to be corrected', () => {
-      assert.equal(commentOn(eligible('deferred')), null);
-      assert.match(commentOn(eligible('deferred'), { hasComment: true }), /waiting for its validation/);
+    it('tells a pull request waiting for validation that it can be merged, naming every document it changes', () => {
+      const text = commentOn({ ...eligible('deferred'), services: [ { id: 'A', types: [ 'Terms of Service', 'Privacy Policy' ] }, { id: 'B', types: ['Imprint'] } ] });
+
+      assert.match(text, /we extract the Terms of Service and Privacy Policy of A and the Imprint of B, documents we already track\./);
+      assert.match(text, /We still have to check that these documents can be fetched and read/);
+    });
+
+    it('links to the criteria when their address is known', () => {
+      const text = commentFor({ ...eligible('selected'), services: [{ id: 'Forbes', types: ['Privacy Policy'] }] }, { validation: 'success', criteriaUrl: 'https://example.com/criteria' });
+
+      assert.match(text, /\[the criteria for an automatic merge\]\(https:\/\/example\.com\/criteria\)/);
+    });
+  });
+
+  describe('merged pull request', () => {
+    const decision = { number: 3, eligible: true, headSha: '09f8be9aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', services: [{ id: 'Forbes', types: ['Privacy Policy'] }] };
+    const criteriaUrl = 'https://github.com/owner/auto-merge/blob/sha/README.md#what-is-merged';
+    const text = mergedComment(decision, { runUrl: 'https://github.com/owner/repository/actions/runs/2', criteriaUrl });
+
+    it('replaces the comment of the pull request, as the comments of the other runs do', () => {
+      assert.ok(text.startsWith(COMMENT_MARKER));
+    });
+
+    it('thanks the contributor and says that the pull request meets the criteria, and what it changes', () => {
+      assert.match(text, /Thank you for this contribution! It was merged automatically, as it meets \[the criteria for an automatic merge\]\(https:\/\/github\.com\/owner\/auto-merge\/blob\/sha\/README\.md#what-is-merged\): it only adjusts how we extract the Privacy Policy of Forbes, a document we already track, and we checked that this document can still be fetched and read\./);
+    });
+
+    it('says that nobody reviewed it and that a second look is welcome', () => {
+      assert.match(text, /No one has reviewed it yet, though, and a second look is always welcome: if the next version recorded for this document looks wrong, please open an issue or propose a fix in a new pull request\./);
+    });
+
+    it('links to the run that merged it', () => {
+      assert.match(text, /\[Details of the automatic merge\]\(https:\/\/github\.com\/owner\/repository\/actions\/runs\/2\)/);
+    });
+
+    it('names the criteria without a link when their address is unknown', () => {
+      assert.match(mergedComment(decision, { runUrl: 'https://example.com' }), /as it meets the criteria for an automatic merge:/);
     });
   });
 
