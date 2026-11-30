@@ -1,0 +1,94 @@
+# Declarations auto-merge
+
+A reusable GitHub Actions workflow that merges, without a reviewer, the pull requests that only fix how an [Open Terms Archive](https://opentermsarchive.org) collection extracts documents it already tracks. Every other pull request is left to a maintainer, as before, with a comment that says why.
+
+## What is merged
+
+A pull request is merged only when all of these hold:
+
+- it changes, for services that already exist, nothing but their `declarations/<service>.json` files and the matching `declarations/<service>.history.json` files: no new service, no filter, no deletion, no other file;
+- in a declaration, it changes only the selectors of documents (`select`, `remove`, `executeClientScripts`) or their address on the same host, never the name of the service nor the list of its terms types;
+- each modified terms declaration gets exactly one new history entry, added last, equal to the previous declaration, with a `validUntil` date in the past and after the previous entries;
+- a new address uses `https`, a public domain name in canonical form, no IP address, port or credentials, and no host where anyone can publish (see `src/config.json`);
+- it is not a draft, targets `main`, is not labelled `hold`, and none of its files changed on `main` since it branched off;
+- the declarations pass `ota lint` and `ota validate` with the engine of the `main` branch of the collection.
+
+## How it works
+
+The workflow runs four jobs:
+
+1. **evaluate** reads every open pull request from Git objects, without checking it out nor running any of its code, and applies the rules of `src/gate.js`;
+2. **validate** copies only the files that passed the rules, as plain content, onto the `main` of the collection and runs its engine on them;
+3. **report** sets an `auto-merge` status and a single comment on each pull request;
+4. **merge** evaluates each pull request again just before merging it, then approves it and squash-merges it as a GitHub App, with a title and a message written by the workflow. It closes the issues the pull request fixes and labels it `auto-merged`.
+
+The scripts are always checked out at the commit of the workflow that runs (`job.workflow_sha`), so pinning the workflow pins the rules as well.
+
+## Use in a collection
+
+Add `.github/workflows/auto-merge.yml` to the collection:
+
+```yaml
+name: Auto-merge
+
+on:
+  schedule:
+    - cron: '23 * * * *'
+  workflow_dispatch:
+    inputs:
+      retry:
+        description: Validate again the pull requests whose validation already failed
+        type: boolean
+        default: false
+
+concurrency:
+  group: auto-merge
+  cancel-in-progress: false
+
+jobs:
+  auto-merge:
+    permissions:
+      contents: read
+      actions: read
+      statuses: write
+      pull-requests: write
+      issues: write
+    uses: anthelia-tech/declarations-auto-merge/.github/workflows/auto-merge.yml@<full commit SHA> # vX.Y.Z
+    with:
+      app-client-id: ${{ vars.AUTO_MERGE_APP_CLIENT_ID }}
+      retry: ${{ inputs.retry == true }}
+    secrets:
+      AUTO_MERGE_APP_PRIVATE_KEY: ${{ secrets.AUTO_MERGE_APP_PRIVATE_KEY }}
+```
+
+**Pin the workflow to a full commit SHA**, never to a branch or a tag: whoever can change the referenced code can merge into the collection. Update the SHA through a reviewed pull request.
+
+Inputs: `app-client-id` (without it, nothing is merged: pull requests are only evaluated, validated and commented), `validation-limit` (default 10), `merge-limit` (default 2), `retry` (default false), `config` (path in the collection of a file that replaces `src/config.json`).
+
+### Settings of the collection
+
+The workflow relies on these settings, without which it could merge what a maintainer should review:
+
+- **A GitHub App** with the Contents and Pull requests permissions in write, installed on the collection. Its client ID goes in the `AUTO_MERGE_APP_CLIENT_ID` variable.
+- **An `auto-merge` environment** restricted to the `main` branch, holding the private key of the App in the `AUTO_MERGE_APP_PRIVATE_KEY` secret. The caller still has to pass the secret, as above: a secret that is not passed is an empty string, which the merge job refuses.
+- **A protection of `main`** that requires one approving review from a code owner, dismisses stale approvals, and requires the checks of the collection (such as `validate_modified_declarations` and `validate_schema`).
+- **A `CODEOWNERS` file** that owns everything except `/declarations/*.json`, so that the approval of the App is enough for those files only. Filters are code and stay owned.
+- **Squash merging** allowed.
+
+On a private repository, branch protection and environments require a paid GitHub plan.
+
+### About the key of the App
+
+Whoever holds the private key of a GitHub App can act on every installation of that App. A collection that uses an App shared with other organizations gives its holders the same rights on its own repository. An organization can create its own App instead: the workflow only takes a client ID and a key.
+
+## Development
+
+```sh
+npm test
+```
+
+The history of this repository comes from [OpenTermsArchive/sandbox-declarations](https://github.com/OpenTermsArchive/sandbox-declarations), where the workflow was first written: the pull request numbers in the older commit messages refer to that repository.
+
+## License
+
+[EUPL-1.2](LICENSE)
