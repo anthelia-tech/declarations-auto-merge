@@ -16,6 +16,15 @@ const criteriaUrl = process.env.AUTO_MERGE_REPOSITORY && process.env.AUTO_MERGE_
 const runUrl = `${process.env.GITHUB_SERVER_URL}/${process.env.GITHUB_REPOSITORY}/actions/runs/${process.env.GITHUB_RUN_ID}`;
 const rows = [];
 
+// A pull request refused by the rules is never validated: it is not said to fail a validation it did not go through
+function validationOf(decision, validation) {
+  if (!decision.eligible) {
+    return 'not run';
+  }
+
+  return { 'failed-before': 'failed on an earlier run', deferred: 'waiting' }[decision.validation] ?? (validation === 'success' ? 'passed' : 'failed');
+}
+
 function outcomeOf(decision, validation) {
   if (!decision.eligible) {
     return decision.reason;
@@ -38,7 +47,7 @@ for (const decision of decisions) {
   const waiting = decision.eligible && decision.validation === 'deferred';
   const outcome = outcomeOf(decision, validation);
 
-  rows.push(`| #${decision.number} | ${passed ? 'pass' : 'fail'} | ${outcome} |`);
+  rows.push(`| #${decision.number} | ${validationOf(decision, validation)} | ${outcome} |`);
 
   try {
     await setComment(github, decision.number, () => commentFor(decision, { validation, criteriaUrl }));
@@ -66,7 +75,11 @@ for (const decision of decisions) {
 
 if (process.env.GITHUB_STEP_SUMMARY) {
   fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, [
-    '| Pull request | Tests | Outcome |',
+    '### Evaluation',
+    '',
+    'Whether each pull request can be merged automatically. The merge job, below, tells which ones were merged.',
+    '',
+    '| Pull request | Validation | Outcome |',
     '|---|---|---|',
     ...rows,
     '',

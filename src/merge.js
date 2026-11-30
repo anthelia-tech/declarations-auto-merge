@@ -30,6 +30,13 @@ const runUrl = `${process.env.GITHUB_SERVER_URL}/${process.env.GITHUB_REPOSITORY
 // The criteria are those of the repository of this workflow, at the version that ran
 const criteriaUrl = process.env.AUTO_MERGE_REPOSITORY && process.env.AUTO_MERGE_SHA && `${process.env.GITHUB_SERVER_URL}/${process.env.AUTO_MERGE_REPOSITORY}/blob/${process.env.AUTO_MERGE_SHA}/README.md#what-is-merged`;
 let merged = 0;
+const outcomes = [];
+
+// What happened to each pull request, in the log and in the summary of the run
+function record(number, outcome) {
+  console.log(`#${number}: ${outcome}`);
+  outcomes.push(`| #${number} | ${outcome} |`);
+}
 
 // GitHub closes the issues a pull request fixes on behalf of whoever merges it, and the merging application has no right on issues: it is done here instead
 async function closeLinkedIssues(pullRequestNumber) {
@@ -49,12 +56,12 @@ async function closeLinkedIssues(pullRequestNumber) {
 
 for (const decision of decisions.filter(({ eligible }) => eligible)) {
   if (conclusions.get(validationJobName(decision.number)) !== 'success') {
-    console.log(`#${decision.number}: validation did not pass or did not run`);
+    record(decision.number, `validation did not pass or did not run`);
     continue;
   }
 
   if (merged >= limit) {
-    console.log(`#${decision.number}: left for the next run, the limit of ${limit} merges is reached`);
+    record(decision.number, `left for the next run, the limit of ${limit} merges is reached`);
     continue;
   }
 
@@ -69,27 +76,27 @@ for (const decision of decisions.filter(({ eligible }) => eligible)) {
     const current = evaluate({ pullRequest, git, config });
 
     if (pullRequest.state !== 'open' || !current.eligible || current.headSha !== decision.headSha || JSON.stringify(current.files) !== JSON.stringify(decision.files)) {
-      console.log(`#${decision.number}: no longer what was tested (${current.reason})`);
+      record(decision.number, `no longer what was tested (${current.reason})`);
       continue;
     }
 
     const changedPaths = git.changes(validatedMain, git.resolve('refs/remotes/origin/main')).map(change => change.path);
 
     if (invalidatesValidation({ changedPaths, serviceIds: decision.services.map(service => service.id) })) {
-      console.log(`#${decision.number}: main changed since the validation, left for the next run`);
+      record(decision.number, `main changed since the validation, left for the next run`);
       continue;
     }
 
     const { failedBefore, approval } = ownApproval(await reader.list(`/repos/{repository}/pulls/${decision.number}/reviews?per_page=100`), { login: process.env.MERGE_BOT, sha: decision.headSha });
 
     if (failedBefore) {
-      console.log(`#${decision.number}: merging this commit already failed, left for a new commit or a maintainer`);
+      record(decision.number, `merging this commit already failed, left for a new commit or a maintainer`);
       continue;
     }
 
     review = approval;
   } catch (error) {
-    console.log(`#${decision.number}: could not be checked again (${error.message})`);
+    record(decision.number, `could not be checked again (${error.message})`);
     process.exitCode = 1;
     continue;
   }
@@ -98,7 +105,7 @@ for (const decision of decisions.filter(({ eligible }) => eligible)) {
   const message = `Merged automatically: the tests of the auto-merge workflow pass on ${decision.headSha}.`;
 
   if (options['dry-run']) {
-    console.log(`#${decision.number}: would merge as "${title}"`);
+    record(decision.number, `would merge as "${title}"`);
     merged++;
     continue;
   }
@@ -116,16 +123,27 @@ for (const decision of decisions.filter(({ eligible }) => eligible)) {
         await merger.put(`/repos/{repository}/pulls/${decision.number}/reviews/${review.id}/dismissals`, { message: 'The automatic merge failed.', event: 'DISMISS' }).catch(dismissalError => console.log(`#${decision.number}: approval not dismissed (${dismissalError.message})`));
       }
 
-      console.log(`#${decision.number}: merge refused (${error.message})`);
+      record(decision.number, `merge refused (${error.message})`);
       continue;
     }
   }
 
   merged++;
-  console.log(`#${decision.number}: merged`);
+  record(decision.number, `merged`);
   await setComment(reader, decision.number, () => mergedComment(decision, { runUrl, criteriaUrl })).catch(error => console.log(`#${decision.number}: comment not set (${error.message})`));
   await merger.post(`/repos/{repository}/issues/${decision.number}/labels`, { labels: [MERGED_LABEL] }).catch(error => console.log(`#${decision.number}: label not set (${error.message})`));
   await closeLinkedIssues(decision.number).catch(error => console.log(`#${decision.number}: linked issues not closed (${error.message})`));
 }
 
 console.log(`${merged} pull request(s) ${options['dry-run'] ? 'would be ' : ''}merged`);
+
+if (process.env.GITHUB_STEP_SUMMARY) {
+  fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, [
+    '### Merge',
+    '',
+    `${merged} pull request(s) ${options['dry-run'] ? 'would be ' : ''}merged.`,
+    '',
+    ...(outcomes.length ? [ '| Pull request | Merge |', '|---|---|', ...outcomes ] : []),
+    '',
+  ].join('\n'));
+}
