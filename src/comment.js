@@ -1,8 +1,6 @@
 export const COMMENT_MARKER = '<!-- auto-merge -->';
 export const COMMENT_AUTHOR = 'github-actions[bot]';
 
-const HEADER = '**Automatic merge**';
-
 // Refusals that no change to the pull request can lift: the pull request is outside what merges on its own
 const LEFT_TO_A_MAINTAINER = [
   /adds a new service/,
@@ -24,7 +22,7 @@ const NOT_COMMENTED = [
 ];
 
 function body(...paragraphs) {
-  return [ COMMENT_MARKER, HEADER, ...paragraphs ].join('\n\n');
+  return [ COMMENT_MARKER, ...paragraphs ].join('\n\n');
 }
 
 function list(items) {
