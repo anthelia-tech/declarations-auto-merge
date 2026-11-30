@@ -69,7 +69,7 @@ Inputs: `app-client-id` (without it, nothing is merged: pull requests are only e
 
 The workflow relies on these settings, without which it could merge what a maintainer should review:
 
-- **A GitHub App** with the Contents and Pull requests permissions in write, installed on the collection. Its client ID goes in the `AUTO_MERGE_APP_CLIENT_ID` variable.
+- **A GitHub App** with the Contents and Pull requests permissions in write, installed on the collection. Its client ID goes in the `AUTO_MERGE_APP_CLIENT_ID` variable. Anthelia uses its own App, [Anthelia Declarations Auto Merge](https://github.com/apps/anthelia-declarations-auto-merge), which then approves and merges as `anthelia-declarations-auto-merge[bot]`.
 - **An `auto-merge` environment** restricted to the `main` branch, holding the private key of the App in the `AUTO_MERGE_APP_PRIVATE_KEY` secret. The caller still has to pass the secret, as above: a secret that is not passed is an empty string, which the merge job refuses.
 - **A protection of `main`** that requires one approving review from a code owner, dismisses stale approvals, and requires the checks of the collection (such as `validate_modified_declarations` and `validate_schema`).
 - **A `CODEOWNERS` file** that owns everything except `/declarations/*.json`, so that the approval of the App is enough for those files only. Filters are code and stay owned.

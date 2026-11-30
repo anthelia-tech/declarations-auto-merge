@@ -80,7 +80,7 @@ describe('github', () => {
   });
 
   describe('approvals of the merging application', () => {
-    const own = { login: 'ota-auto-merge[bot]', sha: 'head' };
+    const own = { login: 'anthelia-declarations-auto-merge[bot]', sha: 'head' };
     const review = (state, { login = own.login, sha = own.sha } = {}) => ({ id: state, state, user: { login }, commit_id: sha });
 
     it('finds no approval on a commit never approved', () => {
