@@ -1,8 +1,10 @@
 const API = 'https://api.github.com';
 const ATTEMPTS = 3;
 
-export const STATUS_CONTEXT = 'auto-merge';
-export const VALIDATION_FAILURE = 'validation failure';
+// Not "auto-merge", which reads like the auto-merge feature of GitHub
+export const STATUS_CONTEXT = 'automatic merge';
+// Also how a later run recognizes a commit whose validation already failed
+export const VALIDATION_FAILURE = 'Not merged automatically: the changed documents could not be fetched and read';
 
 export function createGitHub({ token, repository }) {
   async function request(method, path, body, attempt = 1) {
@@ -82,8 +84,13 @@ export function ownJobName(name) {
   return name.split(' / ').at(-1);
 }
 
-export async function validationConclusions(github, runId) {
+// The jobs of a run by their own name, with their conclusion and the address of their log
+export async function validationJobs(github, runId) {
   const jobs = await github.list(`/repos/{repository}/actions/runs/${runId}/jobs?per_page=100`, data => data.jobs);
 
-  return new Map(jobs.map(job => [ ownJobName(job.name), job.conclusion ]));
+  return new Map(jobs.map(job => [ ownJobName(job.name), { conclusion: job.conclusion, url: job.html_url } ]));
+}
+
+export async function validationConclusions(github, runId) {
+  return new Map([...await validationJobs(github, runId)].map(([ name, { conclusion } ]) => [ name, conclusion ]));
 }

@@ -19,7 +19,7 @@ The workflow runs four jobs:
 
 1. **evaluate** reads every open pull request from Git objects, without checking it out nor running any of its code, and applies the rules of `src/gate.js`;
 2. **validate** copies only the files that passed the rules, as plain content, onto the `main` of the collection and runs its engine on them;
-3. **report** sets an `auto-merge` status and a single comment on each pull request, edited in place on later runs, that tells where it stands: why it is left to a maintainer or to its author, or that it will be merged;
+3. **report** sets an `automatic merge` status, whose *Details* link leads to the log of the validation, and a single comment on each pull request, edited in place on later runs, that tells where it stands: why it is left to a maintainer or to its author, or that it will be merged;
 4. **merge** evaluates each pull request again just before merging it, then approves it and squash-merges it as a GitHub App, with a title and a message written by the workflow. It closes the issues the pull request fixes, labels it `auto-merged`, and replaces its comment with one that says it was merged because it meets the criteria above, without a review by a person, which remains useful.
 
 The scripts are always checked out at the commit of the workflow that runs (`job.workflow_sha`), so pinning the workflow pins the rules as well.

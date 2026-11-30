@@ -44,7 +44,7 @@ describe('comment', () => {
     it('points to the check when the validation fails', () => {
       const text = commentOn({ ...eligible('selected'), services: [{ id: 'PayPal', types: ['Privacy Policy'] }] }, { validation: 'failure' });
 
-      assert.match(text, /It meets the criteria for an automatic merge, but we could not fetch and read the Privacy Policy of PayPal with this change\. The details are behind the "Details" link of the `auto-merge` check\./);
+      assert.match(text, /It meets the criteria for an automatic merge, but we could not fetch and read the Privacy Policy of PayPal with this change\. The details are behind the "Details" link of the `automatic merge` check\./);
     });
 
     for (const reason of [ 'the pull request is a draft', 'the pull request has the "no auto-merge" label', 'the pull request changed while it was being evaluated', 'the evaluation could not be completed' ]) {
