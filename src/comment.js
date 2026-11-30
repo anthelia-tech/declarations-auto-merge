@@ -27,8 +27,22 @@ function body(...paragraphs) {
   return [ COMMENT_MARKER, HEADER, ...paragraphs ].join('\n\n');
 }
 
-// Returns the body of the comment, or null to leave the pull request as it is. `hasComment` tells whether the pull request already has one, which then has to be kept up to date
-export function commentFor(decision, { validation, hasComment }) {
+function changesOf({ services = [] }) {
+  const documents = services.map(({ id, types = [] }) => (types.length ? `${id} (${types.join(', ')})` : id)).join('; ');
+
+  return `it only changes how documents that are already tracked are extracted${documents ? `, for ${documents}` : ''}`;
+}
+
+// Written once the pull request is merged, so that the pull request tells why nobody reviewed it
+export function mergedComment(decision, { runUrl }) {
+  return body(
+    `This pull request was merged automatically: ${changesOf(decision)}, and the declarations of commit ${decision.headSha.slice(0, 7)} pass validation with the engine of the main branch.`,
+    `See [the run that merged it](${runUrl}). To keep a pull request from being merged automatically, add the \`hold\` label to it.`,
+  );
+}
+
+// Returns the body of the comment, or null to leave the pull request as it is. Every pull request that is evaluated is told where it stands, including the one that will be merged
+export function commentFor(decision, { validation }) {
   if (!decision.eligible) {
     if (NOT_COMMENTED.some(pattern => pattern.test(decision.reason))) {
       return null;
@@ -42,11 +56,11 @@ export function commentFor(decision, { validation, hasComment }) {
   }
 
   if (decision.validation === 'deferred') {
-    return hasComment ? body('This pull request is waiting for its validation, which runs within the next hours.') : null;
+    return body(`This pull request can be merged automatically: ${changesOf(decision)}. It is waiting for its validation, which runs within the next hours.`);
   }
 
   if (validation === 'success') {
-    return hasComment ? body('The tests pass: this pull request will be merged automatically.') : null;
+    return body(`This pull request can be merged automatically: ${changesOf(decision)}, and the declarations pass validation with the engine of the main branch. It will be merged within the next hours.`);
   }
 
   // Also said on later runs, which skip a commit whose validation already failed: the comment then still holds the reason, whatever it said before. It points to the status rather than to a run, so that it reads the same on every run

@@ -168,7 +168,8 @@ jobs:
         run: node .auto-merge/src/report.js --decisions decisions.json
 
   merge:
-    needs: [ evaluate, validate ]
+    # After report, so that the comment it writes on a pull request is followed, not overwritten, by the one written once it is merged
+    needs: [ evaluate, validate, report ]
     # Not on a cancelled run: cancelling a run stops its merges
     if: ${{ !cancelled() && needs.evaluate.result == 'success' && inputs.app-client-id != '' }}
     runs-on: ubuntu-22.04
@@ -177,7 +178,7 @@ jobs:
     permissions:
       contents: read
       actions: read
-      pull-requests: read
+      pull-requests: write # to say on the pull request that it was merged, and why
       issues: write # to close the issues that a merged pull request fixes
     steps:
       - name: Check that the key of the application is available

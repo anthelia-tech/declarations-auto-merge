@@ -39,7 +39,7 @@ for (const decision of decisions) {
   rows.push(`| #${decision.number} | ${passed ? 'pass' : 'fail'} | ${outcome} |`);
 
   try {
-    await setComment(github, decision.number, ({ hasComment }) => commentFor(decision, { validation, hasComment }));
+    await setComment(github, decision.number, () => commentFor(decision, { validation }));
   } catch (error) {
     console.error(`#${decision.number}: comment not set (${error.message})`);
     process.exitCode = 1;

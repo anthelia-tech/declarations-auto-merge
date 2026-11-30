@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it, mock } from 'node:test';
 
-import { COMMENT_AUTHOR, COMMENT_MARKER, commentFor, setComment } from './comment.js';
+import { COMMENT_AUTHOR, COMMENT_MARKER, commentFor, mergedComment, setComment } from './comment.js';
 
 const refused = reason => ({ number: 1, eligible: false, reason });
 const eligible = validation => ({ number: 1, eligible: true, withinScope: true, validation });
@@ -60,14 +60,37 @@ describe('comment', () => {
       assert.match(commentOn(eligible('failed-before'), { hasComment: true }), /does not pass validation/);
     });
 
-    it('does not comment a pull request that passes, unless a comment has to be corrected', () => {
-      assert.equal(commentOn(eligible('selected'), { validation: 'success' }), null);
-      assert.match(commentOn(eligible('selected'), { validation: 'success', hasComment: true }), /will be merged automatically/);
+    it('tells a pull request that passes that it will be merged, and what it changes', () => {
+      const text = commentOn({ ...eligible('selected'), services: [{ id: 'Forbes', types: ['Privacy Policy'] }] }, { validation: 'success' });
+
+      assert.ok(text.startsWith(COMMENT_MARKER));
+      assert.match(text, /can be merged automatically: it only changes how documents that are already tracked are extracted, for Forbes \(Privacy Policy\)/);
+      assert.match(text, /will be merged within the next hours/);
     });
 
-    it('does not comment a pull request waiting for validation, unless a comment has to be corrected', () => {
-      assert.equal(commentOn(eligible('deferred')), null);
-      assert.match(commentOn(eligible('deferred'), { hasComment: true }), /waiting for its validation/);
+    it('tells a pull request waiting for validation that it can be merged', () => {
+      const text = commentOn({ ...eligible('deferred'), services: [ { id: 'A', types: [ 'Terms of Service', 'Privacy Policy' ] }, { id: 'B', types: ['Imprint'] } ] });
+
+      assert.match(text, /for A \(Terms of Service, Privacy Policy\); B \(Imprint\)/);
+      assert.match(text, /waiting for its validation/);
+    });
+  });
+
+  describe('merged pull request', () => {
+    const decision = { number: 3, eligible: true, headSha: '09f8be9aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', services: [{ id: 'Forbes', types: ['Privacy Policy'] }] };
+    const text = mergedComment(decision, { runUrl: 'https://github.com/owner/repository/actions/runs/2' });
+
+    it('replaces the comment of the pull request, as the comments of the other runs do', () => {
+      assert.ok(text.startsWith(COMMENT_MARKER));
+    });
+
+    it('says why the pull request was merged without a reviewer', () => {
+      assert.match(text, /was merged automatically: it only changes how documents that are already tracked are extracted, for Forbes \(Privacy Policy\), and the declarations of commit 09f8be9 pass validation/);
+    });
+
+    it('links to the run that merged it and tells how to keep a pull request from being merged', () => {
+      assert.match(text, /\[the run that merged it\]\(https:\/\/github\.com\/owner\/repository\/actions\/runs\/2\)/);
+      assert.match(text, /`hold` label/);
     });
   });
 
