@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { afterEach, describe, it, mock } from 'node:test';
 
-import { createGitHub, ownApproval, setStatus, STATUS_CONTEXT } from './github.js';
+import { createGitHub, ownApproval, setStatus, STATUS_CONTEXT, validationConclusions, validationJobName } from './github.js';
 
 const github = createGitHub({ token: 'token', repository: 'owner/repository' });
 
@@ -53,6 +53,29 @@ describe('github', () => {
       await setStatus(fake, 'sha', status);
 
       assert.equal(fake.post.mock.callCount(), 1);
+    });
+  });
+
+  describe('conclusions of the validations', () => {
+    const fakeGitHub = jobs => ({ list: mock.fn(async (path, pick) => pick({ jobs })) });
+
+    it('finds a validation job named by this workflow alone', async () => {
+      const conclusions = await validationConclusions(fakeGitHub([{ name: 'validate (#1)', conclusion: 'success' }]), 1);
+
+      assert.equal(conclusions.get(validationJobName(1)), 'success');
+    });
+
+    it('finds a validation job named after the job of the collection that calls this workflow', async () => {
+      const conclusions = await validationConclusions(fakeGitHub([{ name: 'auto-merge / validate (#1)', conclusion: 'success' }]), 1);
+
+      assert.equal(conclusions.get(validationJobName(1)), 'success');
+    });
+
+    it('keeps the conclusions of distinct pull requests apart', async () => {
+      const conclusions = await validationConclusions(fakeGitHub([ { name: 'auto-merge / validate (#1)', conclusion: 'failure' }, { name: 'auto-merge / validate (#12)', conclusion: 'success' } ]), 1);
+
+      assert.equal(conclusions.get(validationJobName(1)), 'failure');
+      assert.equal(conclusions.get(validationJobName(12)), 'success');
     });
   });
 

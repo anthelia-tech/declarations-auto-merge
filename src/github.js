@@ -77,8 +77,13 @@ export function validationJobName(pullRequestNumber) {
   return `validate (#${pullRequestNumber})`;
 }
 
+// Called from the workflow of a collection, a job of this workflow is named after the calling job as well: "<calling job> / validate (#1)"
+export function ownJobName(name) {
+  return name.split(' / ').at(-1);
+}
+
 export async function validationConclusions(github, runId) {
   const jobs = await github.list(`/repos/{repository}/actions/runs/${runId}/jobs?per_page=100`, data => data.jobs);
 
-  return new Map(jobs.map(job => [ job.name, job.conclusion ]));
+  return new Map(jobs.map(job => [ ownJobName(job.name), job.conclusion ]));
 }
