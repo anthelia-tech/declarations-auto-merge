@@ -2,7 +2,9 @@
 
 All changes that impact users of this workflow are documented in this file, in the [Common Changelog](https://common-changelog.org) format with some additional specifications defined in the CONTRIBUTING file. This codebase adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## Unreleased [major]
+## 1.0.0 - 2026-12-01
+
+_Full changeset and discussions: [#11](https://github.com/anthelia-tech/declarations-auto-merge/pull/11)._
 
 ### Added
 
