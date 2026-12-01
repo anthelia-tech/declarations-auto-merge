@@ -55,9 +55,31 @@ jobs:
       AUTO_MERGE_APP_PRIVATE_KEY: ${{ secrets.AUTO_MERGE_APP_PRIVATE_KEY }}
 ```
 
-**Pin the workflow to the full commit SHA of a release**, never to a branch or a tag, and write the version in a comment: whoever can change the referenced code can merge into the collection. Update the SHA through a reviewed pull request, after reading in [`CHANGELOG.md`](CHANGELOG.md) what changed and whether the collection has to adapt.
-
 Inputs: `app-client-id` (without it, nothing is merged: pull requests are only evaluated and commented), `merge-limit` (default 2), `config` (path in the collection of a file that replaces `src/config.json`).
+
+### Pin a version
+
+**Pin the workflow to the full commit SHA of a release**, with its version in a comment as above, never to a branch or a tag.
+
+The collection passes the private key of its App to this workflow, and the workflow approves and merges with it: whoever can change the code that the collection runs can merge anything into it, or read the key. A branch or a tag designates whatever commit it points to when the collection runs, and anyone who can write to this repository can make it point elsewhere. A commit SHA designates a fixed content: a change to this repository becomes another commit, which the collection only runs once it updates the SHA through a pull request it reviews. The collection then depends only on what it has read, not on the settings or the accounts of this repository.
+
+To find the commit of a release:
+
+```sh
+gh api repos/anthelia-tech/declarations-auto-merge/commits/v1.0.0 --jq .sha
+```
+
+Before updating, read in [`CHANGELOG.md`](CHANGELOG.md) what changed and whether the collection has to adapt: a major version always says what to change. Dependabot can open these pull requests, updating the SHA and the version in its comment together:
+
+```yaml
+# .github/dependabot.yml
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+```
 
 ### Settings of the collection
 
