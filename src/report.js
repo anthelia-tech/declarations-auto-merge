@@ -54,10 +54,23 @@ function count(number, noun) {
 // A run looks at every open pull request, which its summary says first, since the number in its title is the one of the run
 function introductionOf(decisions) {
   const mergeable = decisions.filter(decision => decision.eligible && decision.checks.state === 'success').length;
-
   const others = decisions.length - mergeable;
+  const looked = `This run looked at the ${count(decisions.length, 'open pull request')}`;
+  const merges = 'The merge job, below, tells which ones were merged.';
 
-  return `This run looked at the ${count(decisions.length, 'open pull request')}: ${mergeable} can be merged automatically, ${others} ${others === 1 ? 'is left as it is' : 'are left as they are'}. The merge job, below, tells which ones were merged.`;
+  if (!decisions.length) {
+    return 'This run found no open pull request.';
+  }
+
+  if (!mergeable) {
+    return `${looked}: none can be merged automatically.`;
+  }
+
+  if (!others) {
+    return `${looked}: ${decisions.length === 1 ? 'it can' : 'all can'} be merged automatically. ${merges}`;
+  }
+
+  return `${looked}: ${mergeable} can be merged automatically, ${others} ${others === 1 ? 'is left as it is' : 'are left as they are'}. ${merges}`;
 }
 
 for (const decision of decisions) {
