@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import { parseArgs } from 'node:util';
 
-import { commentFor, setComment } from './comment.js';
+import { commentFor, nextStepOf, reasonOf, setComment } from './comment.js';
 import { createGitHub, setStatus } from './github.js';
 
 const DESCRIPTION_LIMIT = 140;
@@ -16,15 +16,22 @@ const runUrl = `${process.env.GITHUB_SERVER_URL}/${process.env.GITHUB_REPOSITORY
 const STATES = { success: 'success', pending: 'pending', failure: 'failure' };
 const rows = [];
 
-// A pull request refused by the rules is not merged whatever its tests say: they are not reported
+const pullRequestUrl = number => `${process.env.GITHUB_SERVER_URL}/${process.env.GITHUB_REPOSITORY}/pull/${number}`;
+
+// Whether the pull request meets the criteria, and why not
+function criteriaOf(decision) {
+  return decision.eligible ? 'Met' : `Not met: ${reasonOf(decision)}`;
+}
+
+// A pull request that does not meet the criteria is not merged whatever its tests say: they are not read
 function testsOf(decision) {
   if (!decision.eligible) {
-    return 'not considered';
+    return '';
   }
 
   const { state, failing } = decision.checks;
 
-  return state === 'failure' ? `failed: ${failing.map(({ name }) => name).join(', ')}` : { success: 'passed', pending: 'not finished' }[state];
+  return state === 'failure' ? `Failed: ${failing.map(({ name, url }) => (url ? `[${name}](${url})` : name)).join(', ')}` : { success: 'Passed', pending: 'Running' }[state];
 }
 
 // Read in the summary of the run and, for the pull requests within scope, as the description of their status
@@ -40,10 +47,23 @@ function outcomeOf(decision) {
   }[decision.checks.state];
 }
 
+function count(number, noun) {
+  return `${number} ${noun}${number === 1 ? '' : 's'}`;
+}
+
+// A run looks at every open pull request, which its summary says first, since the number in its title is the one of the run
+function introductionOf(decisions) {
+  const mergeable = decisions.filter(decision => decision.eligible && decision.checks.state === 'success').length;
+
+  const others = decisions.length - mergeable;
+
+  return `This run looked at the ${count(decisions.length, 'open pull request')}: ${mergeable} can be merged automatically, ${others} ${others === 1 ? 'is left as it is' : 'are left as they are'}. The merge job, below, tells which ones were merged.`;
+}
+
 for (const decision of decisions) {
   const outcome = outcomeOf(decision);
 
-  rows.push(`| #${decision.number} | ${testsOf(decision)} | ${outcome} |`);
+  rows.push(`| [#${decision.number}](${pullRequestUrl(decision.number)}) | ${criteriaOf(decision)} | ${testsOf(decision)} | ${nextStepOf(decision)} |`);
 
   try {
     await setComment(github, decision.number, () => commentFor(decision, { criteriaUrl }));
@@ -74,10 +94,10 @@ if (process.env.GITHUB_STEP_SUMMARY) {
   fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, [
     '### Evaluation',
     '',
-    'Whether each pull request can be merged automatically, from the rules and from the tests of the collection. The merge job, below, tells which ones were merged.',
+    introductionOf(decisions),
     '',
-    '| Pull request | Tests | Outcome |',
-    '|---|---|---|',
+    '| Pull request | Criteria for an automatic merge | Tests | Next step |',
+    '|---|---|---|---|',
     ...rows,
     '',
   ].join('\n'));

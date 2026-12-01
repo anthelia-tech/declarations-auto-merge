@@ -29,6 +29,7 @@ Add `.github/workflows/auto-merge.yml` to the collection:
 
 ```yaml
 name: Auto-merge
+run-name: Automatic merge of the open pull requests
 
 on:
   schedule:
