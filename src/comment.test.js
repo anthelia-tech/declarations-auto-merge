@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it, mock } from 'node:test';
 
-import { COMMENT_AUTHOR, COMMENT_MARKER, commentFor, mergedComment, setComment } from './comment.js';
+import { COMMENT_AUTHOR, COMMENT_MARKER, commentFor, mergedComment, nextStepOf, setComment } from './comment.js';
 
 const refused = reason => ({ number: 1, eligible: false, reason });
 const eligible = (state, failing = []) => ({ number: 1, eligible: true, withinScope: true, checks: { state, failing } });
@@ -100,6 +100,16 @@ describe('comment', () => {
     it('names the criteria without a link when their address is unknown', () => {
       assert.match(mergedComment(decision, { runUrl: 'https://example.com' }), /as it meets the criteria for an automatic merge:/);
     });
+  });
+
+  describe('next step', () => {
+    it('merges a pull request whose tests pass', () => assert.match(nextStepOf(eligible('success')), /^Merged by this run/));
+    it('waits for tests that are running', () => assert.equal(nextStepOf(eligible('pending')), 'Merged once its tests pass'));
+    it('leaves failing tests to the author', () => assert.equal(nextStepOf(eligible('failure')), 'Its author fixes its tests'));
+    it('leaves to a maintainer what is outside the criteria', () => assert.equal(nextStepOf(refused('the pull request adds a new service')), 'A maintainer reviews it'));
+    it('leaves to a maintainer a pull request with the "no auto-merge" label', () => assert.equal(nextStepOf(refused('the pull request has the "no auto-merge" label')), 'A maintainer reviews it'));
+    it('leaves to the author what the author can fix', () => assert.equal(nextStepOf(refused('a changed file has also changed on main since the pull request branched off: rebase it')), 'Its author updates it'));
+    it('evaluates again what could not be evaluated', () => assert.equal(nextStepOf(refused('the evaluation could not be completed')), 'Evaluated again by the next run'));
   });
 
   describe('publication', () => {

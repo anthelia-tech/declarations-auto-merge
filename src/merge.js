@@ -31,11 +31,13 @@ const criteriaUrl = process.env.AUTO_MERGE_REPOSITORY && process.env.AUTO_MERGE_
 let merged = 0;
 const outcomes = [];
 
-// What happened to each pull request, in the log and in the summary of the run
-function record(number, outcome) {
+// What happened to each pull request, in the log and, unless the evaluation already says it, in the summary of the run
+function record(number, outcome, { known = false } = {}) {
   console.log(`#${number}: ${outcome}`);
-  outcomes.push(`| #${number} | ${outcome} |`);
+  outcomes.push({ number, outcome, known });
 }
+
+const pullRequestLink = number => `[#${number}](${process.env.GITHUB_SERVER_URL}/${process.env.GITHUB_REPOSITORY}/pull/${number})`;
 
 // GitHub closes the issues a pull request fixes on behalf of whoever merges it, and the merging application has no right on issues: it is done here instead
 async function closeLinkedIssues(pullRequestNumber) {
@@ -55,12 +57,12 @@ async function closeLinkedIssues(pullRequestNumber) {
 
 for (const decision of decisions.filter(({ eligible }) => eligible)) {
   if (decision.checks.state !== 'success') {
-    record(decision.number, decision.checks.state === 'pending' ? 'tests not finished, left for a later run' : 'tests do not pass');
+    record(decision.number, decision.checks.state === 'pending' ? 'Not merged yet: its tests are running, a later run merges it once they pass' : 'Not merged: its tests do not pass', { known: true });
     continue;
   }
 
   if (merged >= limit) {
-    record(decision.number, `left for the next run, the limit of ${limit} merges is reached`);
+    record(decision.number, `Not merged yet: this run reached its limit of ${limit} merges, the next run merges it`);
     continue;
   }
 
@@ -75,7 +77,7 @@ for (const decision of decisions.filter(({ eligible }) => eligible)) {
     const current = evaluate({ pullRequest, git, config });
 
     if (pullRequest.state !== 'open' || !current.eligible || current.headSha !== decision.headSha || JSON.stringify(current.files) !== JSON.stringify(decision.files)) {
-      record(decision.number, `no longer what was evaluated (${current.reason})`);
+      record(decision.number, `Not merged: it changed since it was evaluated (${current.reason})`);
       continue;
     }
 
@@ -83,20 +85,20 @@ for (const decision of decisions.filter(({ eligible }) => eligible)) {
     const { state } = await checksOf(reader, decision.headSha);
 
     if (state !== 'success') {
-      record(decision.number, `tests no longer pass (${state}), left for a later run`);
+      record(decision.number, `Not merged yet: its tests changed since it was evaluated (${state})`);
       continue;
     }
 
     const { failedBefore, approval } = ownApproval(await reader.list(`/repos/{repository}/pulls/${decision.number}/reviews?per_page=100`), { login: process.env.MERGE_BOT, sha: decision.headSha });
 
     if (failedBefore) {
-      record(decision.number, `merging this commit already failed, left for a new commit or a maintainer`);
+      record(decision.number, 'Not merged: merging this commit already failed, a maintainer reviews it');
       continue;
     }
 
     review = approval;
   } catch (error) {
-    record(decision.number, `could not be checked again (${error.message})`);
+    record(decision.number, `Not merged: it could not be checked again (${error.message})`);
     process.exitCode = 1;
     continue;
   }
@@ -105,7 +107,7 @@ for (const decision of decisions.filter(({ eligible }) => eligible)) {
   const message = `Merged automatically: it meets the criteria for an automatic merge and its tests pass on ${decision.headSha}.`;
 
   if (options['dry-run']) {
-    record(decision.number, `would merge as "${title}"`);
+    record(decision.number, `Would be merged as "${title}"`);
     merged++;
     continue;
   }
@@ -123,13 +125,13 @@ for (const decision of decisions.filter(({ eligible }) => eligible)) {
         await merger.put(`/repos/{repository}/pulls/${decision.number}/reviews/${review.id}/dismissals`, { message: 'The automatic merge failed.', event: 'DISMISS' }).catch(dismissalError => console.log(`#${decision.number}: approval not dismissed (${dismissalError.message})`));
       }
 
-      record(decision.number, `merge refused (${error.message})`);
+      record(decision.number, `Not merged: GitHub refused the merge (${error.message})`);
       continue;
     }
   }
 
   merged++;
-  record(decision.number, `merged`);
+  record(decision.number, 'Merged');
   await setComment(reader, decision.number, () => mergedComment(decision, { runUrl, criteriaUrl })).catch(error => console.log(`#${decision.number}: comment not set (${error.message})`));
   await merger.post(`/repos/{repository}/issues/${decision.number}/labels`, { labels: [MERGED_LABEL] }).catch(error => console.log(`#${decision.number}: label not set (${error.message})`));
   await closeLinkedIssues(decision.number).catch(error => console.log(`#${decision.number}: linked issues not closed (${error.message})`));
@@ -138,12 +140,18 @@ for (const decision of decisions.filter(({ eligible }) => eligible)) {
 console.log(`${merged} pull request(s) ${options['dry-run'] ? 'would be ' : ''}merged`);
 
 if (process.env.GITHUB_STEP_SUMMARY) {
+  const isMerged = ({ outcome }) => outcome === 'Merged' || outcome.startsWith('Would be merged');
+  const mergedOnes = outcomes.filter(isMerged).map(({ number }) => pullRequestLink(number));
+  // The pull requests that the evaluation said could be merged, and that were not: only the merge job can tell why
+  const notMerged = outcomes.filter(outcome => !outcome.known && !isMerged(outcome));
+  const verb = options['dry-run'] ? 'would merge' : 'merged';
+
   fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, [
     '### Merge',
     '',
-    `${merged} pull request(s) ${options['dry-run'] ? 'would be ' : ''}merged.`,
+    mergedOnes.length ? `This run ${verb} ${mergedOnes.length === 1 ? '1 pull request' : `${mergedOnes.length} pull requests`}: ${mergedOnes.join(', ')}.` : `This run ${verb} no pull request.`,
     '',
-    ...(outcomes.length ? [ '| Pull request | Merge |', '|---|---|', ...outcomes ] : []),
+    ...(notMerged.length ? [ 'Not merged by this run, although the evaluation said they could be:', '', '| Pull request | Reason |', '|---|---|', ...notMerged.map(({ number, outcome }) => `| ${pullRequestLink(number)} | ${outcome} |`) ] : []),
     '',
   ].join('\n'));
 }

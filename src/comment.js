@@ -21,6 +21,23 @@ const NOT_COMMENTED = [
   /could not be completed/,
 ];
 
+// What happens next to a pull request, in the words of the summary of a run
+export function nextStepOf(decision) {
+  if (decision.eligible) {
+    return { success: 'Merged by this run, unless it reaches its limit', pending: 'Merged once its tests pass', failure: 'Its author fixes its tests' }[decision.checks.state];
+  }
+
+  if (/has the "no auto-merge" label/.test(decision.reason) || LEFT_TO_A_MAINTAINER.some(pattern => pattern.test(decision.reason))) {
+    return 'A maintainer reviews it';
+  }
+
+  if (/changed while it was being evaluated|could not be completed/.test(decision.reason)) {
+    return 'Evaluated again by the next run';
+  }
+
+  return 'Its author updates it';
+}
+
 function body(...paragraphs) {
   return [ COMMENT_MARKER, ...paragraphs ].join('\n\n');
 }
@@ -40,7 +57,7 @@ function documentsOf({ services = [] }) {
 }
 
 // The reasons of the rules name "the pull request", which the comment, written on the pull request, calls "it"
-function reasonOf({ reason }) {
+export function reasonOf({ reason }) {
   return reason.replace(/^the pull request /, 'it ');
 }
 
