@@ -1,0 +1,26 @@
+name: Validate changelog
+
+on:
+  pull_request:
+  workflow_dispatch:
+  workflow_call:
+    outputs:
+      release-type:
+        description: The release type extracted from changelog
+        value: ${{ jobs.validate.outputs.release-type }}
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-22.04
+    outputs:
+      release-type: ${{ steps.validate-changelog.outputs.release-type }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Validate changelog
+        id: validate-changelog
+        uses: OpenTermsArchive/changelog-action/validate@ca58e80209003a2e97d4926b0ef2dff71ac59b5f # v0.4.0

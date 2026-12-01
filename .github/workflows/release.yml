@@ -1,0 +1,69 @@
+name: Release
+
+on:
+  pull_request_target:
+    branches: [ main ]
+    types: [ closed ]
+
+permissions:
+  contents: read
+
+jobs:
+  changelog:
+    uses: ./.github/workflows/changelog.yml
+  test:
+    uses: ./.github/workflows/test.yml
+  release:
+    needs: [ changelog, test ]
+    if: github.event.pull_request.merged == true && needs.changelog.outputs.release-type != 'no-release'
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          token: ${{ secrets.RELEASE_BOT_GITHUB_TOKEN }}
+      - name: Configure Git author
+        run: |
+          git config --global user.name "Anthelia-Bot"
+          git config --global user.email "bot@anthelia.tech"
+      - name: Update changelog for release
+        id: release-changelog
+        uses: OpenTermsArchive/changelog-action/release@ca58e80209003a2e97d4926b0ef2dff71ac59b5f # v0.4.0
+      - name: Bump package version
+        env:
+          VERSION: ${{ steps.release-changelog.outputs.version }}
+        run: npm --no-git-tag-version version "$VERSION"
+      - name: Commit CHANGELOG.md and package.json changes and create tag
+        env:
+          VERSION: ${{ steps.release-changelog.outputs.version }}
+        run: |
+          git add package.json package-lock.json CHANGELOG.md
+          git commit -m "Release v$VERSION"
+          git tag "v$VERSION"
+      # The bot is an administrator of this repository, which lets it push to main past its protection
+      - name: Push changes to repository
+        run: git push origin && git push --tags
+      - name: Create GitHub release
+        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
+        with:
+          tag_name: v${{ steps.release-changelog.outputs.version }}
+          body: ${{ steps.release-changelog.outputs.content }}
+          token: ${{ secrets.RELEASE_BOT_GITHUB_TOKEN }}
+
+  clean_changelog:
+    if: github.event.pull_request.merged == true && needs.changelog.outputs.release-type == 'no-release'
+    needs: [ changelog ]
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          token: ${{ secrets.RELEASE_BOT_GITHUB_TOKEN }}
+      - name: Configure Git author
+        run: |
+          git config --global user.name "Anthelia-Bot"
+          git config --global user.email "bot@anthelia.tech"
+      - name: Update changelog for release
+        uses: OpenTermsArchive/changelog-action/release@ca58e80209003a2e97d4926b0ef2dff71ac59b5f # v0.4.0
+      - name: Save changelog
+        run: |
+          git commit -m "Clean changelog" CHANGELOG.md
+          git push origin
