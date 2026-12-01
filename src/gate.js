@@ -11,6 +11,7 @@ const REGULAR_FILE_MODE = '100644';
 const SELECTOR_KEYS = [ 'select', 'remove', 'executeClientScripts' ];
 const VALID_UNTIL_FORMAT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/;
 const IPV4_FORMAT = /^\d+(\.\d+){3}$/;
+
 // Put by a maintainer on a pull request that has to be reviewed by a person, even though it meets the criteria
 export const NO_AUTO_MERGE_LABEL = 'no auto-merge';
 
@@ -210,6 +211,7 @@ export function classify(mainDeclaration, headDeclaration) {
 
   const { terms: mainTerms, ...mainRest } = mainDeclaration;
   const { terms: headTerms, ...headRest } = headDeclaration;
+
   if (canonical(mainRest) !== canonical(headRest)) {
     return { mergeable: false, reason: 'the pull request changes more than the terms of a service, such as its name' };
   }
