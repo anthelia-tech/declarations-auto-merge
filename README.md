@@ -87,7 +87,7 @@ The workflow relies on the settings below, without which it could merge what a m
    gh label create "auto-merged" --repo ORGANIZATION/COLLECTION --description "Merged automatically, without a review by a person"
    ```
 
-6. **Add the workflow** in `.github/workflows/auto-merge.yml`, with the full commit SHA of the [latest release](https://github.com/anthelia-tech/declarations-auto-merge/releases/latest):
+6. **Add the workflow** in `.github/workflows/auto-merge.yml`, with the full commit SHA of the [latest release](https://github.com/anthelia-tech/declarations-auto-merge/releases/latest), as explained in [Pin a version](#pin-a-version):
 
    ```yaml
    name: Auto-merge
@@ -119,8 +119,6 @@ The workflow relies on the settings below, without which it could merge what a m
 
    The caller has to pass the secret, as above: a secret that is not passed is an empty string, which the merge job refuses.
 
-**Pin the workflow to the full commit SHA of a release**, never to a branch or a tag, and write the version in a comment: whoever can change the referenced code can merge into the collection. Update the SHA through a reviewed pull request, after reading in [`CHANGELOG.md`](CHANGELOG.md) what changed and whether the collection has to adapt.
-
 The workflow takes these inputs:
 
 | Input | Default | Description |
@@ -128,6 +126,30 @@ The workflow takes these inputs:
 | `app-client-id` | none | Client ID of the App. Without it, nothing is merged: pull requests are only evaluated and commented. |
 | `merge-limit` | `2` | Maximum number of pull requests merged in one run. |
 | `config` | `src/config.json` of this repository | Path, in the collection, of a file that replaces it: the hosts where anyone can publish, and limits such as the number and the size of the files. |
+
+### Pin a version
+
+**Pin the workflow to the full commit SHA of a release**, with its version in a comment as above, never to a branch or a tag.
+
+The collection passes the private key of its App to this workflow, and the workflow approves and merges with it: whoever can change the code that the collection runs can merge anything into it, or read the key. A branch or a tag designates whatever commit it points to when the collection runs, and anyone who can write to this repository can make it point elsewhere. A commit SHA designates a fixed content: a change to this repository becomes another commit, which the collection only runs once it updates the SHA through a pull request it reviews. The collection then depends only on what it has read, not on the settings or the accounts of this repository.
+
+To find the commit of a release:
+
+```sh
+gh api repos/anthelia-tech/declarations-auto-merge/commits/v1.0.0 --jq .sha
+```
+
+Before updating, read in [`CHANGELOG.md`](CHANGELOG.md) what changed and whether the collection has to adapt: a major version always says what to change. Dependabot can open these pull requests, updating the SHA and the version in its comment together:
+
+```yaml
+# .github/dependabot.yml
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+```
 
 ### Create the App
 
