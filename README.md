@@ -85,8 +85,13 @@ Whoever holds the private key of a GitHub App can act on every installation of t
 ## Development
 
 ```sh
+npm run lint
 npm test
 ```
+
+The code follows the ESLint rules of the other repositories of Anthelia, in [`eslint.config.js`](eslint.config.js), without those of TypeScript and React. `npm run lint:fix` fixes most of what they find.
+
+Commit messages follow [`.commitlintrc.yaml`](.commitlintrc.yaml), as in the other repositories of Anthelia: a header of at most 50 characters, in sentence case and without a final period, then a blank line and a body in sentence case. `npm run commit-messages:lint` checks those of the current branch, as a check does on each pull request.
 
 The history of this repository comes from [OpenTermsArchive/sandbox-declarations](https://github.com/OpenTermsArchive/sandbox-declarations), where the workflow was first written: the pull request numbers in the older commit messages refer to that repository.
 

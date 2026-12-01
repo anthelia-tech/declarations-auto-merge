@@ -149,7 +149,9 @@ describe('comment', () => {
       const github = fakeGitHub([{ id: 4, body: `${COMMENT_MARKER}\n\nforged`, user: { login: 'someone' } }]);
       let hasComment;
 
-      await setComment(github, 7, context => { ({ hasComment } = context); return null; });
+      await setComment(github, 7, context => { ({ hasComment } = context);
+
+        return null; });
 
       assert.equal(hasComment, false);
     });
