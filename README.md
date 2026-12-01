@@ -11,16 +11,15 @@ A pull request is merged only when all of these hold:
 - each modified terms declaration gets exactly one new history entry, added last, equal to the previous declaration, with a `validUntil` date in the past and after the previous entries;
 - a new address uses `https`, a public domain name in canonical form, no IP address, port or credentials, and no host where anyone can publish (see `src/config.json`);
 - it is not a draft, targets `main`, does not have the `no auto-merge` label, and none of its files changed on `main` since it branched off;
-- the declarations pass `ota lint` and `ota validate` with the engine of the `main` branch of the collection.
+- all the tests of the collection on the pull request pass, such as `lint` and `validate_modified_declarations`, which fetches and reads the modified documents. A pull request without any test yet, such as one from a fork whose workflows wait for the approval of a maintainer, is not merged.
 
 ## How it works
 
-The workflow runs four jobs:
+The workflow runs three jobs:
 
-1. **evaluate** reads every open pull request from Git objects, without checking it out nor running any of its code, and applies the rules of `src/gate.js`;
-2. **validate** copies only the files that passed the rules, as plain content, onto the `main` of the collection and runs its engine on them;
-3. **report** sets an `automatic merge` status, whose *Details* link leads to the log of the validation, and a single comment on each pull request, edited in place on later runs, that tells where it stands: why it is left to a maintainer or to its author, or that it will be merged;
-4. **merge** evaluates each pull request again just before merging it, then approves it and squash-merges it as a GitHub App, with a title and a message written by the workflow. It closes the issues the pull request fixes, labels it `auto-merged`, and replaces its comment with one that says it was merged because it meets the criteria above, without a review by a person, which remains useful.
+1. **evaluate** reads every open pull request from Git objects, without checking it out nor running any of its code, applies the rules of `src/gate.js`, and reads the tests of the collection on the pull requests that the rules accept. It does not validate the declarations itself: the tests of the collection already do, on each pull request, and decide its merge anyway through the protection of `main`;
+2. **report** sets an `automatic merge` status, whose *Details* link leads to the failing test if any, and a single comment on each pull request, edited in place on later runs, that tells where it stands: why it is left to a maintainer or to its author, or that it will be merged;
+3. **merge** evaluates each pull request and reads its tests again just before merging it, then approves it and squash-merges it as a GitHub App, with a title and a message written by the workflow. It closes the issues the pull request fixes, labels it `auto-merged`, and replaces its comment with one that says it was merged because it meets the criteria above, without a review by a person, which remains useful.
 
 The scripts are always checked out at the commit of the workflow that runs (`job.workflow_sha`), so pinning the workflow pins the rules as well.
 
@@ -35,11 +34,6 @@ on:
   schedule:
     - cron: '23 * * * *'
   workflow_dispatch:
-    inputs:
-      retry:
-        description: Validate again the pull requests whose validation already failed
-        type: boolean
-        default: false
 
 concurrency:
   group: auto-merge
@@ -49,21 +43,20 @@ jobs:
   auto-merge:
     permissions:
       contents: read
-      actions: read
+      checks: read
       statuses: write
       pull-requests: write
       issues: write
     uses: anthelia-tech/declarations-auto-merge/.github/workflows/auto-merge.yml@<full commit SHA> # vX.Y.Z
     with:
       app-client-id: ${{ vars.AUTO_MERGE_APP_CLIENT_ID }}
-      retry: ${{ inputs.retry == true }}
     secrets:
       AUTO_MERGE_APP_PRIVATE_KEY: ${{ secrets.AUTO_MERGE_APP_PRIVATE_KEY }}
 ```
 
 **Pin the workflow to a full commit SHA**, never to a branch or a tag: whoever can change the referenced code can merge into the collection. Update the SHA through a reviewed pull request.
 
-Inputs: `app-client-id` (without it, nothing is merged: pull requests are only evaluated, validated and commented), `validation-limit` (default 10), `merge-limit` (default 2), `retry` (default false), `config` (path in the collection of a file that replaces `src/config.json`).
+Inputs: `app-client-id` (without it, nothing is merged: pull requests are only evaluated and commented), `merge-limit` (default 2), `config` (path in the collection of a file that replaces `src/config.json`).
 
 ### Settings of the collection
 
@@ -71,7 +64,7 @@ The workflow relies on these settings, without which it could merge what a maint
 
 - **A GitHub App** with the Contents and Pull requests permissions in write, installed on the collection. Its client ID goes in the `AUTO_MERGE_APP_CLIENT_ID` variable. Anthelia uses its own App, [Anthelia Declarations Auto Merge](https://github.com/apps/anthelia-declarations-auto-merge), which then approves and merges as `anthelia-declarations-auto-merge[bot]`.
 - **An `auto-merge` environment** restricted to the `main` branch, holding the private key of the App in the `AUTO_MERGE_APP_PRIVATE_KEY` secret. The caller still has to pass the secret, as above: a secret that is not passed is an empty string, which the merge job refuses.
-- **A protection of `main`** that requires one approving review from a code owner, dismisses stale approvals, and requires the checks of the collection (such as `validate_modified_declarations` and `validate_schema`).
+- **A protection of `main`** that requires one approving review from a code owner, dismisses stale approvals, and requires the tests of the collection (such as `validate_modified_declarations` and `validate_schema`).
 - **A `CODEOWNERS` file** that owns everything except `/declarations/*.json`, so that the approval of the App is enough for those files only. Filters are code and stay owned.
 - **Squash merging** allowed.
 - **Two labels**: `no auto-merge`, which a maintainer puts on a pull request to have it reviewed by a person even though it meets the criteria, and `auto-merged`, which the workflow puts on the pull requests it merges, so that they can be found and reviewed later.

@@ -5,21 +5,13 @@ on:
   workflow_call:
     inputs:
       app-client-id:
-        description: Client ID of the GitHub App that approves and merges. Without it, pull requests are evaluated and validated but not merged
+        description: Client ID of the GitHub App that approves and merges. Without it, pull requests are evaluated and commented but not merged
         type: string
         default: ''
-      validation-limit:
-        description: Maximum number of pull requests validated in one run
-        type: number
-        default: 10
       merge-limit:
         description: Maximum number of pull requests merged in one run
         type: number
         default: 2
-      retry:
-        description: Validate again the pull requests whose validation already failed
-        type: boolean
-        default: false
       config:
         description: Path, in the collection, of a configuration file that replaces the default one of this repository
         type: string
@@ -39,10 +31,8 @@ jobs:
     permissions:
       contents: read
       pull-requests: read
+      checks: read # the tests of the collection on each pull request
       statuses: read
-    outputs:
-      selected: ${{ steps.select.outputs.selected }}
-      main: ${{ steps.gate.outputs.main }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -70,78 +60,24 @@ jobs:
       - name: Fetch the pull requests without checking them out
         run: jq -r '.[].number | tonumber | "+refs/pull/\(.)/head:refs/pr/\(.)"' pulls.json | xargs -r git fetch --quiet origin
       - name: Apply the rules
-        id: gate
         env:
           CONFIG: ${{ inputs.config }}
-        run: |
-          node .auto-merge/src/gate.js --pulls pulls.json --output decisions.json ${CONFIG:+--config "$CONFIG"}
-          main=$(jq -r .main decisions.json)
-          echo "main=$main" >> "$GITHUB_OUTPUT"
-      - name: Select the pull requests to validate
-        id: select
+        run: node .auto-merge/src/gate.js --pulls pulls.json --output decisions.json ${CONFIG:+--config "$CONFIG"}
+      # The declarations are not validated here: the tests of the collection already fetch and read them on each pull request, and decide its merge
+      - name: Read the tests of the pull requests that the rules accept
         env:
           GITHUB_TOKEN: ${{ github.token }}
-          LIMIT: ${{ inputs.validation-limit }}
-          RETRY: ${{ inputs.retry && '--retry' || '' }}
-        # The assignment on its own line makes the step fail when select.js fails, which an echo would hide
-        run: |
-          selected=$(node .auto-merge/src/select.js --decisions decisions.json --limit "$LIMIT" $RETRY)
-          echo "selected=$selected" >> "$GITHUB_OUTPUT"
+        run: node .auto-merge/src/checks.js --decisions decisions.json
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: decisions
           path: decisions.json
 
-  validate:
-    name: validate (#${{ matrix.pull.number }})
-    needs: evaluate
-    if: needs.evaluate.outputs.selected != '[]'
-    # Ubuntu 22.04 because AppArmor restrictions in newer versions interfere with the sandbox of Puppeteer
-    runs-on: ubuntu-22.04
-    timeout-minutes: 20
-    permissions:
-      contents: read
-    strategy:
-      fail-fast: false
-      max-parallel: 5
-      matrix:
-        pull: ${{ fromJSON(needs.evaluate.outputs.selected) }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ needs.evaluate.outputs.main }} # the main that was evaluated, which the merge job compares with
-          persist-credentials: false
-      - name: Check out the scripts at the version of this workflow
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: ${{ job.workflow_repository }}
-          ref: ${{ job.workflow_sha }}
-          path: .auto-merge
-          persist-credentials: false
-      - name: Check that the scripts are those of this workflow
-        env:
-          WORKFLOW_SHA: ${{ job.workflow_sha }}
-        run: test -n "$WORKFLOW_SHA" && test "$(git -C .auto-merge rev-parse HEAD)" = "$WORKFLOW_SHA"
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: 20
-      - run: npm ci # the engine of the collection, which validates its declarations
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: decisions
-      - name: Validate with the engine of main
-        env:
-          PULL: ${{ matrix.pull.number }}
-        run: node .auto-merge/src/validate.js --decisions decisions.json --pull "$PULL"
-
   report:
-    needs: [ evaluate, validate ]
-    # Not on a cancelled run: its cancelled validations would be reported as failures
-    if: ${{ !cancelled() && needs.evaluate.result == 'success' }}
+    needs: evaluate
     runs-on: ubuntu-22.04
     permissions:
       contents: read
-      actions: read
       statuses: write
       pull-requests: write # to explain on the pull request why it is not merged
     steps:
@@ -171,15 +107,16 @@ jobs:
 
   merge:
     # After report, so that the comment it writes on a pull request is followed, not overwritten, by the one written once it is merged
-    needs: [ evaluate, validate, report ]
-    # Not on a cancelled run: cancelling a run stops its merges
+    needs: [ evaluate, report ]
+    # Not on a cancelled run: cancelling a run stops its merges. Also when the report failed, which only tells
     if: ${{ !cancelled() && needs.evaluate.result == 'success' && inputs.app-client-id != '' }}
     runs-on: ubuntu-22.04
     # The key that can merge only exists in this environment of the collection, which only main can use
     environment: auto-merge
     permissions:
       contents: read
-      actions: read
+      checks: read # the tests of each pull request, read again just before merging it
+      statuses: read
       pull-requests: write # to say on the pull request that it was merged, and why
       issues: write # to close the issues that a merged pull request fixes
     steps:
