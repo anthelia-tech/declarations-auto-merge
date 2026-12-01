@@ -63,7 +63,7 @@ Inputs: `app-client-id` (without it, nothing is merged: pull requests are only e
 
 The workflow relies on these settings, without which it could merge what a maintainer should review:
 
-- **A GitHub App** with the Contents and Pull requests permissions in write, installed on the collection. Its client ID goes in the `AUTO_MERGE_APP_CLIENT_ID` variable. Anthelia uses its own App, [Anthelia Declarations Auto Merge](https://github.com/apps/anthelia-declarations-auto-merge), which then approves and merges as `anthelia-declarations-auto-merge[bot]`.
+- **A GitHub App** with the Contents and Pull requests permissions in write, installed on the collection: see [Create the App](#create-the-app). Its client ID goes in the `AUTO_MERGE_APP_CLIENT_ID` variable. Anthelia uses its own App, [Anthelia Declarations Auto Merge](https://github.com/apps/anthelia-declarations-auto-merge), which then approves and merges as `anthelia-declarations-auto-merge[bot]`.
 - **An `auto-merge` environment** restricted to the `main` branch, holding the private key of the App in the `AUTO_MERGE_APP_PRIVATE_KEY` secret. The caller still has to pass the secret, as above: a secret that is not passed is an empty string, which the merge job refuses.
 - **A protection of `main`** that requires one approving review from a code owner, dismisses stale approvals, and requires the tests of the collection (such as `validate_modified_declarations` and `validate_schema`).
 - **A `CODEOWNERS` file** that owns everything except `/declarations/*.json`, so that the approval of the App is enough for those files only. Filters are code and stay owned.
@@ -72,9 +72,34 @@ The workflow relies on these settings, without which it could merge what a maint
 
 On a private repository, branch protection and environments require a paid GitHub plan.
 
+### Create the App
+
+Each organization that runs collections creates its own App once. The workflow only takes a client ID and a key, and the App holds no logic: updating the workflow never requires a change to the App.
+
+1. **Register the App.** Open this address, after replacing `ORGANIZATION` twice with the name of the organization on GitHub. It fills in the form with the settings the workflow needs: Contents and Pull requests in write, nothing else, and no webhook.
+
+   ```
+   https://github.com/organizations/ORGANIZATION/settings/apps/new?name=ORGANIZATION%20Declarations%20Auto%20Merge&description=Approves%20and%20merges%20the%20pull%20requests%20that%20the%20declarations-auto-merge%20workflow%20accepts.&url=https%3A%2F%2Fgithub.com%2Fanthelia-tech%2Fdeclarations-auto-merge&public=false&webhook_active=false&contents=write&pull_requests=write
+   ```
+
+   The name must be unique on GitHub. `public=false` keeps the App installable by the organization only; set `public=true` to install it on repositories of other accounts too. Check the form, then click *Create GitHub App*.
+2. **Note the client ID**, shown on the *General* page of the App. It is not a secret.
+3. **Generate a private key**, under *Credentials*, in the *Key pairs* tab. Store the downloaded `.pem` file in a password manager, along with the client ID and the list of collections where the key is set.
+4. **Install the App**, under *Install App*, on the organization, with *Only select repositories* and the collections that merge automatically.
+5. **Set the key and the client ID in each collection**, after creating its `auto-merge` environment restricted to the `main` branch:
+
+   ```sh
+   gh secret set AUTO_MERGE_APP_PRIVATE_KEY --env auto-merge --repo ORGANIZATION/COLLECTION < path/to/key.pem
+   gh variable set AUTO_MERGE_APP_CLIENT_ID --repo ORGANIZATION/COLLECTION --body CLIENT_ID
+   ```
+
+   Then delete the `.pem` file.
+
+To change the key, generate a new one, set it in every collection, then delete the former one under *Key pairs*.
+
 ### About the key of the App
 
-Whoever holds the private key of a GitHub App can act on every installation of that App. A collection that uses an App shared with other organizations gives its holders the same rights on its own repository. An organization can create its own App instead: the workflow only takes a client ID and a key.
+Whoever holds the private key of a GitHub App can act on every installation of that App. A collection that uses an App shared with other organizations gives its holders the same rights on its own repository: that is why each organization creates its own App.
 
 ## Development
 
