@@ -2,7 +2,42 @@
 
 A reusable GitHub Actions workflow that merges, without a reviewer, the pull requests that only fix how an [Open Terms Archive](https://opentermsarchive.org) collection extracts documents it already tracks. Every other pull request is left to a maintainer, as before, with a comment that says why.
 
+Websites change their pages, and a collection then stops recording some of their terms until someone updates where to find them. Such a fix is often a single selector, quick to write and to check, yet it waits for a maintainer like any other change, sometimes for days, while new versions of the document go unrecorded. This workflow merges these fixes within hours, once the tests of the collection have fetched and read the document with the fix, and leaves maintainers the changes that need their judgment.
+
 ## What is merged
+
+For example, the page of the Terms of Service of a service moved its content, and a contributor updates the selector in `declarations/Example.json`:
+
+```diff
+ {
+   "name": "Example",
+   "terms": {
+     "Terms of Service": {
+       "fetch": "https://example.com/terms",
+-      "select": ".legal-content"
++      "select": "main article"
+     }
+   }
+ }
+```
+
+and keeps the former declaration in `declarations/Example.history.json`, valid until the page changed, so that the versions recorded before can still be read:
+
+```diff
+ {
++  "Terms of Service": [
++    {
++      "fetch": "https://example.com/terms",
++      "select": ".legal-content",
++      "validUntil": "2026-11-28T00:00:00Z"
++    }
++  ]
+ }
+```
+
+Within the hour, the workflow comments on the pull request:
+
+> Thank you for this contribution! It can be merged automatically, as it meets the criteria for an automatic merge: it only adjusts how we extract the Terms of Service of Example, a document we already track. Its tests pass: it will be merged within the next hours.
 
 A pull request is merged only when all of these hold:
 
@@ -25,52 +60,74 @@ The scripts are always checked out at the commit of the workflow that runs (`job
 
 ## Use in a collection
 
-Add `.github/workflows/auto-merge.yml` to the collection:
+The workflow relies on the settings below, without which it could merge what a maintainer should review. Follow these steps in order, replacing `ORGANIZATION` and `COLLECTION` with the names of the organization and of the collection on GitHub. On a private repository, branch protection and environments require a paid GitHub plan.
 
-```yaml
-name: Auto-merge
-run-name: Automatic merge of the open pull requests
+1. **Create the App** of the organization, once for all its collections: see [Create the App](#create-the-app). Anthelia uses its own App, [Anthelia Declarations Auto Merge](https://github.com/apps/anthelia-declarations-auto-merge), which approves and merges as `anthelia-declarations-auto-merge[bot]`.
+2. **Store the key and the client ID of the App in the collection.** Under *Settings*, *Environments*, create an `auto-merge` environment restricted to the `main` branch, then:
 
-on:
-  schedule:
-    - cron: '23 * * * *'
-  workflow_dispatch:
+   ```sh
+   gh secret set AUTO_MERGE_APP_PRIVATE_KEY --env auto-merge --repo ORGANIZATION/COLLECTION < path/to/key.pem
+   gh variable set AUTO_MERGE_APP_CLIENT_ID --repo ORGANIZATION/COLLECTION --body CLIENT_ID
+   ```
 
-concurrency:
-  group: auto-merge
-  cancel-in-progress: false
+   The key only exists in that environment, which only a run on `main` can use.
+3. **Protect `main`.** Require one approving review from a code owner, dismiss stale approvals when new commits are pushed, and require the tests of the collection, such as `validate_modified_declarations` and `validate_schema`.
+4. **Own everything but the declarations** in `.github/CODEOWNERS`, so that the approval of the App is enough for those files only. Filters are code and stay owned:
 
-jobs:
-  auto-merge:
-    permissions:
-      contents: read
-      checks: read
-      statuses: write
-      pull-requests: write
-      issues: write
-    uses: anthelia-tech/declarations-auto-merge/.github/workflows/auto-merge.yml@<full commit SHA> # vX.Y.Z
-    with:
-      app-client-id: ${{ vars.AUTO_MERGE_APP_CLIENT_ID }}
-    secrets:
-      AUTO_MERGE_APP_PRIVATE_KEY: ${{ secrets.AUTO_MERGE_APP_PRIVATE_KEY }}
-```
+   ```
+   * @ORGANIZATION/maintainers
+   /declarations/*.json
+   ```
+
+   The second line, without any owner, leaves the declarations and their history files without code owners.
+5. **Allow squash merging**, under *Settings*, *General*, and **create the two labels** of the workflow: `no auto-merge`, which a maintainer puts on a pull request to have it reviewed by a person even though it meets the criteria, and `auto-merged`, which the workflow puts on the pull requests it merges, so that they can be found and reviewed later.
+
+   ```sh
+   gh label create "no auto-merge" --repo ORGANIZATION/COLLECTION --description "Reviewed by a person, even if it meets the criteria for an automatic merge"
+   gh label create "auto-merged" --repo ORGANIZATION/COLLECTION --description "Merged automatically, without a review by a person"
+   ```
+
+6. **Add the workflow** in `.github/workflows/auto-merge.yml`, with the full commit SHA of the [latest release](https://github.com/anthelia-tech/declarations-auto-merge/releases/latest):
+
+   ```yaml
+   name: Auto-merge
+   run-name: Automatic merge of the open pull requests
+
+   on:
+     schedule:
+       - cron: '23 * * * *'
+     workflow_dispatch:
+
+   concurrency:
+     group: auto-merge
+     cancel-in-progress: false
+
+   jobs:
+     auto-merge:
+       permissions:
+         contents: read
+         checks: read
+         statuses: write
+         pull-requests: write
+         issues: write
+       uses: anthelia-tech/declarations-auto-merge/.github/workflows/auto-merge.yml@<full commit SHA> # vX.Y.Z
+       with:
+         app-client-id: ${{ vars.AUTO_MERGE_APP_CLIENT_ID }}
+       secrets:
+         AUTO_MERGE_APP_PRIVATE_KEY: ${{ secrets.AUTO_MERGE_APP_PRIVATE_KEY }}
+   ```
+
+   The caller has to pass the secret, as above: a secret that is not passed is an empty string, which the merge job refuses.
 
 **Pin the workflow to the full commit SHA of a release**, never to a branch or a tag, and write the version in a comment: whoever can change the referenced code can merge into the collection. Update the SHA through a reviewed pull request, after reading in [`CHANGELOG.md`](CHANGELOG.md) what changed and whether the collection has to adapt.
 
-Inputs: `app-client-id` (without it, nothing is merged: pull requests are only evaluated and commented), `merge-limit` (default 2), `config` (path in the collection of a file that replaces `src/config.json`).
+The workflow takes these inputs:
 
-### Settings of the collection
-
-The workflow relies on these settings, without which it could merge what a maintainer should review:
-
-- **A GitHub App** with the Contents and Pull requests permissions in write, installed on the collection: see [Create the App](#create-the-app). Its client ID goes in the `AUTO_MERGE_APP_CLIENT_ID` variable. Anthelia uses its own App, [Anthelia Declarations Auto Merge](https://github.com/apps/anthelia-declarations-auto-merge), which then approves and merges as `anthelia-declarations-auto-merge[bot]`.
-- **An `auto-merge` environment** restricted to the `main` branch, holding the private key of the App in the `AUTO_MERGE_APP_PRIVATE_KEY` secret. The caller still has to pass the secret, as above: a secret that is not passed is an empty string, which the merge job refuses.
-- **A protection of `main`** that requires one approving review from a code owner, dismisses stale approvals, and requires the tests of the collection (such as `validate_modified_declarations` and `validate_schema`).
-- **A `CODEOWNERS` file** that owns everything except `/declarations/*.json`, so that the approval of the App is enough for those files only. Filters are code and stay owned.
-- **Squash merging** allowed.
-- **Two labels**: `no auto-merge`, which a maintainer puts on a pull request to have it reviewed by a person even though it meets the criteria, and `auto-merged`, which the workflow puts on the pull requests it merges, so that they can be found and reviewed later.
-
-On a private repository, branch protection and environments require a paid GitHub plan.
+| Input | Default | Description |
+|---|---|---|
+| `app-client-id` | none | Client ID of the App. Without it, nothing is merged: pull requests are only evaluated and commented. |
+| `merge-limit` | `2` | Maximum number of pull requests merged in one run. |
+| `config` | `src/config.json` of this repository | Path, in the collection, of a file that replaces it: the hosts where anyone can publish, and limits such as the number and the size of the files. |
 
 ### Create the App
 
@@ -86,20 +143,24 @@ Each organization that runs collections creates its own App once. The workflow o
 2. **Note the client ID**, shown on the *General* page of the App. It is not a secret.
 3. **Generate a private key**, under *Credentials*, in the *Key pairs* tab. Store the downloaded `.pem` file in a password manager, along with the client ID and the list of collections where the key is set.
 4. **Install the App**, under *Install App*, on the organization, with *Only select repositories* and the collections that merge automatically.
-5. **Set the key and the client ID in each collection**, after creating its `auto-merge` environment restricted to the `main` branch:
 
-   ```sh
-   gh secret set AUTO_MERGE_APP_PRIVATE_KEY --env auto-merge --repo ORGANIZATION/COLLECTION < path/to/key.pem
-   gh variable set AUTO_MERGE_APP_CLIENT_ID --repo ORGANIZATION/COLLECTION --body CLIENT_ID
-   ```
-
-   Then delete the `.pem` file.
-
-To change the key, generate a new one, set it in every collection, then delete the former one under *Key pairs*.
+Once the key is stored in each collection, as in the second step above, delete the `.pem` file. To change the key, generate a new one, set it in every collection, then delete the former one under *Key pairs*.
 
 ### About the key of the App
 
 Whoever holds the private key of a GitHub App can act on every installation of that App. A collection that uses an App shared with other organizations gives its holders the same rights on its own repository: that is why each organization creates its own App.
+
+## Questions
+
+**Why was a pull request not merged?** Its comment says why, and what happens next. The *Details* link of its `automatic merge` status leads to the failing test, if any, and the summary of each run lists the pull requests the workflow looked at, with the outcome for each.
+
+**How to have a pull request reviewed by a person?** Put the `no auto-merge` label on it. Remove the label to let the workflow merge it again.
+
+**How to review what was merged?** Search the pull requests of the collection with `is:pr label:auto-merged`. The comment of each one links to the run that merged it.
+
+**What if a merged fix is wrong?** The tests show that the document can still be fetched and read, not that the selector picks the right part of the page. Fix it in a new pull request, as for any other change: the next version recorded for the document shows the result.
+
+**How to stop the workflow?** Disable the *Auto-merge* workflow, under the *Actions* tab of the collection. Cancelling a run stops its merges. Removing the `app-client-id` input keeps the comments, but merges nothing.
 
 ## Development
 
