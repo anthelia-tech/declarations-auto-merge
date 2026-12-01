@@ -62,7 +62,7 @@ for (const decision of decisions.filter(({ eligible }) => eligible)) {
   }
 
   if (merged >= limit) {
-    record(decision.number, `Not merged yet: this run reached its limit of ${limit} merges, the next run merges it`);
+    record(decision.number, `This run reached its limit of ${limit} merges, the next run merges it`);
     continue;
   }
 
@@ -77,7 +77,7 @@ for (const decision of decisions.filter(({ eligible }) => eligible)) {
     const current = evaluate({ pullRequest, git, config });
 
     if (pullRequest.state !== 'open' || !current.eligible || current.headSha !== decision.headSha || JSON.stringify(current.files) !== JSON.stringify(decision.files)) {
-      record(decision.number, `Not merged: it changed since it was evaluated (${current.reason})`);
+      record(decision.number, `It changed since it was evaluated (${current.reason})`);
       continue;
     }
 
@@ -85,20 +85,20 @@ for (const decision of decisions.filter(({ eligible }) => eligible)) {
     const { state } = await checksOf(reader, decision.headSha);
 
     if (state !== 'success') {
-      record(decision.number, `Not merged yet: its tests changed since it was evaluated (${state})`);
+      record(decision.number, `Its tests changed since it was evaluated (${state})`);
       continue;
     }
 
     const { failedBefore, approval } = ownApproval(await reader.list(`/repos/{repository}/pulls/${decision.number}/reviews?per_page=100`), { login: process.env.MERGE_BOT, sha: decision.headSha });
 
     if (failedBefore) {
-      record(decision.number, 'Not merged: merging this commit already failed, a maintainer reviews it');
+      record(decision.number, 'Merging this commit already failed, a maintainer reviews it');
       continue;
     }
 
     review = approval;
   } catch (error) {
-    record(decision.number, `Not merged: it could not be checked again (${error.message})`);
+    record(decision.number, `It could not be checked again (${error.message})`);
     process.exitCode = 1;
     continue;
   }
@@ -125,7 +125,7 @@ for (const decision of decisions.filter(({ eligible }) => eligible)) {
         await merger.put(`/repos/{repository}/pulls/${decision.number}/reviews/${review.id}/dismissals`, { message: 'The automatic merge failed.', event: 'DISMISS' }).catch(dismissalError => console.log(`#${decision.number}: approval not dismissed (${dismissalError.message})`));
       }
 
-      record(decision.number, `Not merged: GitHub refused the merge (${error.message})`);
+      record(decision.number, `GitHub refused the merge (${error.message})`);
       continue;
     }
   }
