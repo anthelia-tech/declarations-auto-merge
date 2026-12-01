@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { afterEach, describe, it, mock } from 'node:test';
 
-import { createGitHub, ownApproval, setStatus, STATUS_CONTEXT, validationConclusions, validationJobName, validationJobs } from './github.js';
+import { checksOf, createGitHub, ownApproval, setStatus, STATUS_CONTEXT } from './github.js';
 
 const github = createGitHub({ token: 'token', repository: 'owner/repository' });
 
@@ -56,32 +56,45 @@ describe('github', () => {
     });
   });
 
-  describe('conclusions of the validations', () => {
-    const fakeGitHub = jobs => ({ list: mock.fn(async (path, pick) => pick({ jobs })) });
+  describe('tests of the collection', () => {
+    const run = (name, status, conclusion = null) => ({ name, status, conclusion, html_url: `https://example.com/${name}` });
+    const status = (context, state) => ({ context, state, target_url: `https://example.com/${context}` });
 
-    it('finds a validation job named by this workflow alone', async () => {
-      const conclusions = await validationConclusions(fakeGitHub([{ name: 'validate (#1)', conclusion: 'success' }]), 1);
+    function fakeGitHub({ runs = [], statuses = [] }) {
+      return { list: mock.fn(async (path, pick) => pick({ check_runs: runs })), get: mock.fn(async () => ({ statuses })) };
+    }
 
-      assert.equal(conclusions.get(validationJobName(1)), 'success');
+    it('passes when every test is finished and passed, skipped or neutral', async () => {
+      const checks = await checksOf(fakeGitHub({ runs: [ run('lint', 'completed', 'success'), run('optional', 'completed', 'skipped'), run('info', 'completed', 'neutral') ], statuses: [status('external', 'success')] }), 'sha');
+
+      assert.deepEqual(checks, { state: 'success', failing: [] });
     });
 
-    it('finds a validation job named after the job of the collection that calls this workflow', async () => {
-      const conclusions = await validationConclusions(fakeGitHub([{ name: 'auto-merge / validate (#1)', conclusion: 'success' }]), 1);
+    it('fails when a test fails, and tells which one with the address of its details', async () => {
+      const checks = await checksOf(fakeGitHub({ runs: [ run('lint', 'completed', 'success'), run('validate_modified_declarations', 'completed', 'failure') ] }), 'sha');
 
-      assert.equal(conclusions.get(validationJobName(1)), 'success');
+      assert.deepEqual(checks, { state: 'failure', failing: [{ name: 'validate_modified_declarations', url: 'https://example.com/validate_modified_declarations' }] });
     });
 
-    it('gives the address of the log of a validation, for the link of its status', async () => {
-      const jobs = await validationJobs(fakeGitHub([{ name: 'auto-merge / validate (#5)', conclusion: 'failure', html_url: 'https://github.com/owner/repository/actions/runs/2/job/7' }]), 2);
-
-      assert.deepEqual(jobs.get(validationJobName(5)), { conclusion: 'failure', url: 'https://github.com/owner/repository/actions/runs/2/job/7' });
+    it('counts a cancelled or timed out test as failing', async () => {
+      assert.equal((await checksOf(fakeGitHub({ runs: [run('lint', 'completed', 'cancelled')] }), 'sha')).state, 'failure');
+      assert.equal((await checksOf(fakeGitHub({ runs: [run('lint', 'completed', 'timed_out')] }), 'sha')).state, 'failure');
     });
 
-    it('keeps the conclusions of distinct pull requests apart', async () => {
-      const conclusions = await validationConclusions(fakeGitHub([ { name: 'auto-merge / validate (#1)', conclusion: 'failure' }, { name: 'auto-merge / validate (#12)', conclusion: 'success' } ]), 1);
+    it('waits for a test that is not finished', async () => {
+      assert.equal((await checksOf(fakeGitHub({ runs: [ run('lint', 'completed', 'success'), run('validate_modified_declarations', 'in_progress') ] }), 'sha')).state, 'pending');
+      assert.equal((await checksOf(fakeGitHub({ statuses: [status('external', 'pending')] }), 'sha')).state, 'pending');
+    });
 
-      assert.equal(conclusions.get(validationJobName(1)), 'failure');
-      assert.equal(conclusions.get(validationJobName(12)), 'success');
+    // The workflows of a pull request from a fork may be waiting for the approval of a maintainer
+    it('does not take a commit without any test for a commit whose tests pass', async () => {
+      assert.equal((await checksOf(fakeGitHub({}), 'sha')).state, 'pending');
+    });
+
+    it('ignores its own status and the one of its former versions, which are not tests', async () => {
+      const checks = await checksOf(fakeGitHub({ runs: [run('lint', 'completed', 'success')], statuses: [ status(STATUS_CONTEXT, 'failure'), status('auto-merge', 'failure') ] }), 'sha');
+
+      assert.equal(checks.state, 'success');
     });
   });
 

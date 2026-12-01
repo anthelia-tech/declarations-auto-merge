@@ -1,5 +1,3 @@
-import { STATUS_CONTEXT } from './github.js';
-
 export const COMMENT_MARKER = '<!-- auto-merge -->';
 export const COMMENT_AUTHOR = 'github-actions[bot]';
 
@@ -58,14 +56,14 @@ export function mergedComment(decision, { runUrl, criteriaUrl }) {
   const documents = documentsOf(decision);
 
   return body(
-    `${THANKS} It was merged automatically, as it meets ${criteriaOf(criteriaUrl)}: it only adjusts how we extract ${documents.names}, ${documents.tracked}, and we checked that ${documents.these} can still be fetched and read.`,
+    `${THANKS} It was merged automatically, as it meets ${criteriaOf(criteriaUrl)}: it only adjusts how we extract ${documents.names}, ${documents.tracked}, and its tests pass: ${documents.these} can still be fetched and read.`,
     `No one has reviewed it yet, though, and a second look is always welcome: if the next version recorded for ${documents.these} looks wrong, please open an issue or propose a fix in a new pull request.`,
     `[Details of the automatic merge](${runUrl})`,
   );
 }
 
 // Returns the body of the comment, or null to leave the pull request as it is. Every pull request that is evaluated is told where it stands, including the one that will be merged
-export function commentFor(decision, { validation, criteriaUrl }) {
+export function commentFor(decision, { criteriaUrl }) {
   if (!decision.eligible) {
     if (NOT_COMMENTED.some(pattern => pattern.test(decision.reason))) {
       return null;
@@ -87,18 +85,19 @@ export function commentFor(decision, { validation, criteriaUrl }) {
   const documents = documentsOf(decision);
   const meets = `${THANKS} It can be merged automatically, as it meets ${criteriaOf(criteriaUrl)}: it only adjusts how we extract ${documents.names}, ${documents.tracked}.`;
 
-  if (decision.validation === 'deferred') {
-    return body(`${meets} We still have to check that ${documents.these} can be fetched and read, which happens within the next hours.`);
+  if (decision.checks.state === 'pending') {
+    return body(`${meets} It will be merged once its tests pass.`);
   }
 
-  if (validation === 'success') {
-    return body(`${meets} We checked that ${documents.these} can still be fetched and read: it will be merged within the next hours.`);
+  if (decision.checks.state === 'success') {
+    return body(`${meets} Its tests pass: it will be merged within the next hours.`);
   }
 
-  // Also said on later runs, which skip a commit whose validation already failed: the comment then still holds the reason, whatever it said before. It points to the status rather than to a run, so that it reads the same on every run
+  const failing = list(decision.checks.failing.map(({ name, url }) => (url ? `[${name}](${url})` : name)));
+
   return body(
-    `${THANKS} It meets ${criteriaOf(criteriaUrl)}, but we could not fetch and read ${documents.names} with this change. The details are behind the "Details" link of the \`${STATUS_CONTEXT}\` check.`,
-    `Once you update the pull request, it will be checked again within the hour. If the page cannot be reached from the servers of GitHub, ${MAINTAINER_REVIEW}.`,
+    `${THANKS} It meets ${criteriaOf(criteriaUrl)}, but its tests do not pass: ${failing}. Their details tell why, for instance that ${documents.these} could not be fetched or read with this change.`,
+    `Once you update the pull request, its tests run again, and it will be merged if they pass. If the page cannot be reached from the servers of GitHub, ${MAINTAINER_REVIEW}.`,
   );
 }
 

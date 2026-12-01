@@ -3,8 +3,9 @@ const ATTEMPTS = 3;
 
 // Not "auto-merge", which reads like the auto-merge feature of GitHub
 export const STATUS_CONTEXT = 'automatic merge';
-// Also how a later run recognizes a commit whose validation already failed
-export const VALIDATION_FAILURE = 'Not merged automatically: the changed documents could not be fetched and read';
+// Posted by earlier versions of this workflow, which is not a test of the pull request
+const FORMER_STATUS_CONTEXTS = ['auto-merge'];
+const PASSING_CONCLUSIONS = [ 'success', 'neutral', 'skipped' ];
 
 export function createGitHub({ token, repository }) {
   async function request(method, path, body, attempt = 1) {
@@ -75,22 +76,18 @@ export function ownApproval(reviews, { login, sha }) {
   return { failedBefore: ownReviews.some(({ state }) => state === 'DISMISSED'), approval: ownReviews.find(({ state }) => state === 'APPROVED') };
 }
 
-export function validationJobName(pullRequestNumber) {
-  return `validate (#${pullRequestNumber})`;
-}
+// The tests of the collection on a commit: the check runs of its workflows and the statuses of other services, except the one of this workflow. They decide, as they decide the merge of any pull request, whether the declarations can be fetched and read
+export async function checksOf(github, sha) {
+  const runs = await github.list(`/repos/{repository}/commits/${sha}/check-runs?per_page=100`, data => data.check_runs);
+  const { statuses } = await github.get(`/repos/{repository}/commits/${sha}/status?per_page=100`);
+  const checks = [
+    ...runs.map(run => ({ name: run.name, done: run.status === 'completed', passed: PASSING_CONCLUSIONS.includes(run.conclusion), url: run.html_url })),
+    ...statuses.filter(({ context }) => context !== STATUS_CONTEXT && !FORMER_STATUS_CONTEXTS.includes(context)).map(status => ({ name: status.context, done: status.state !== 'pending', passed: status.state === 'success', url: status.target_url })),
+  ];
+  const failing = checks.filter(({ done, passed }) => done && !passed).map(({ name, url }) => ({ name, url }));
 
-// Called from the workflow of a collection, a job of this workflow is named after the calling job as well: "<calling job> / validate (#1)"
-export function ownJobName(name) {
-  return name.split(' / ').at(-1);
-}
+  // No check at all is not a success: the workflows of a pull request from a fork may be waiting for the approval of a maintainer
+  const state = failing.length ? 'failure' : !checks.length || checks.some(({ done }) => !done) ? 'pending' : 'success';
 
-// The jobs of a run by their own name, with their conclusion and the address of their log
-export async function validationJobs(github, runId) {
-  const jobs = await github.list(`/repos/{repository}/actions/runs/${runId}/jobs?per_page=100`, data => data.jobs);
-
-  return new Map(jobs.map(job => [ ownJobName(job.name), { conclusion: job.conclusion, url: job.html_url } ]));
-}
-
-export async function validationConclusions(github, runId) {
-  return new Map([...await validationJobs(github, runId)].map(([ name, { conclusion } ]) => [ name, conclusion ]));
+  return { state, failing };
 }

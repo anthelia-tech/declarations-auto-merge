@@ -4,8 +4,8 @@ import { describe, it, mock } from 'node:test';
 import { COMMENT_AUTHOR, COMMENT_MARKER, commentFor, mergedComment, setComment } from './comment.js';
 
 const refused = reason => ({ number: 1, eligible: false, reason });
-const eligible = validation => ({ number: 1, eligible: true, withinScope: true, validation });
-const commentOn = (decision, { validation = null, hasComment = false } = {}) => commentFor(decision, { validation, hasComment });
+const eligible = (state, failing = []) => ({ number: 1, eligible: true, withinScope: true, checks: { state, failing } });
+const commentOn = decision => commentFor(decision, {});
 
 describe('comment', () => {
   describe('content', () => {
@@ -41,45 +41,36 @@ describe('comment', () => {
       assert.match(commentOn(refused('a fetch location changes on a host where anyone can publish')), /It needs a review by a maintainer\./);
     });
 
-    it('points to the check when the validation fails', () => {
-      const text = commentOn({ ...eligible('selected'), services: [{ id: 'PayPal', types: ['Privacy Policy'] }] }, { validation: 'failure' });
+    it('names the tests that do not pass, with a link to each', () => {
+      const text = commentOn({ ...eligible('failure', [ { name: 'validate_modified_declarations', url: 'https://example.com/job/1' }, { name: 'lint', url: 'https://example.com/job/2' } ]), services: [{ id: 'PayPal', types: ['Privacy Policy'] }] });
 
-      assert.match(text, /It meets the criteria for an automatic merge, but we could not fetch and read the Privacy Policy of PayPal with this change\. The details are behind the "Details" link of the `automatic merge` check\./);
+      assert.match(text, /It meets the criteria for an automatic merge, but its tests do not pass: \[validate_modified_declarations\]\(https:\/\/example\.com\/job\/1\) and \[lint\]\(https:\/\/example\.com\/job\/2\)\. Their details tell why, for instance that this document could not be fetched or read with this change\./);
+      assert.match(text, /Once you update the pull request, its tests run again, and it will be merged if they pass\./);
     });
 
     for (const reason of [ 'the pull request is a draft', 'the pull request has the "no auto-merge" label', 'the pull request changed while it was being evaluated', 'the evaluation could not be completed' ]) {
       it(`does not comment when ${reason}`, () => {
-        assert.equal(commentOn(refused(reason), { hasComment: true }), null);
+        assert.equal(commentOn(refused(reason)), null);
       });
     }
 
-    it('says the same on later runs as on the run where the validation failed', () => {
-      const failed = commentOn(eligible('selected'), { validation: 'failure' });
-
-      assert.equal(commentOn(eligible('failed-before'), { hasComment: true }), failed);
-    });
-
-    it('replaces the reason of an earlier refusal once the validation failed', () => {
-      assert.match(commentOn(eligible('failed-before'), { hasComment: true }), /we could not fetch and read/);
-    });
-
-    it('tells a pull request that passes that it will be merged, and what it changes', () => {
-      const text = commentOn({ ...eligible('selected'), services: [{ id: 'Forbes', types: ['Privacy Policy'] }] }, { validation: 'success' });
+    it('tells a pull request whose tests pass that it will be merged, and what it changes', () => {
+      const text = commentOn({ ...eligible('success'), services: [{ id: 'Forbes', types: ['Privacy Policy'] }] });
 
       assert.ok(text.startsWith(COMMENT_MARKER));
       assert.match(text, /Thank you for this contribution! It can be merged automatically, as it meets the criteria for an automatic merge: it only adjusts how we extract the Privacy Policy of Forbes, a document we already track\./);
-      assert.match(text, /We checked that this document can still be fetched and read: it will be merged within the next hours\./);
+      assert.match(text, /Its tests pass: it will be merged within the next hours\./);
     });
 
-    it('tells a pull request waiting for validation that it can be merged, naming every document it changes', () => {
-      const text = commentOn({ ...eligible('deferred'), services: [ { id: 'A', types: [ 'Terms of Service', 'Privacy Policy' ] }, { id: 'B', types: ['Imprint'] } ] });
+    it('tells a pull request whose tests are not finished that it will be merged once they pass, naming every document it changes', () => {
+      const text = commentOn({ ...eligible('pending'), services: [ { id: 'A', types: [ 'Terms of Service', 'Privacy Policy' ] }, { id: 'B', types: ['Imprint'] } ] });
 
       assert.match(text, /we extract the Terms of Service and Privacy Policy of A and the Imprint of B, documents we already track\./);
-      assert.match(text, /We still have to check that these documents can be fetched and read/);
+      assert.match(text, /It will be merged once its tests pass\./);
     });
 
     it('links to the criteria when their address is known', () => {
-      const text = commentFor({ ...eligible('selected'), services: [{ id: 'Forbes', types: ['Privacy Policy'] }] }, { validation: 'success', criteriaUrl: 'https://example.com/criteria' });
+      const text = commentFor({ ...eligible('success'), services: [{ id: 'Forbes', types: ['Privacy Policy'] }] }, { criteriaUrl: 'https://example.com/criteria' });
 
       assert.match(text, /\[the criteria for an automatic merge\]\(https:\/\/example\.com\/criteria\)/);
     });
@@ -95,7 +86,7 @@ describe('comment', () => {
     });
 
     it('thanks the contributor and says that the pull request meets the criteria, and what it changes', () => {
-      assert.match(text, /Thank you for this contribution! It was merged automatically, as it meets \[the criteria for an automatic merge\]\(https:\/\/github\.com\/owner\/auto-merge\/blob\/sha\/README\.md#what-is-merged\): it only adjusts how we extract the Privacy Policy of Forbes, a document we already track, and we checked that this document can still be fetched and read\./);
+      assert.match(text, /Thank you for this contribution! It was merged automatically, as it meets \[the criteria for an automatic merge\]\(https:\/\/github\.com\/owner\/auto-merge\/blob\/sha\/README\.md#what-is-merged\): it only adjusts how we extract the Privacy Policy of Forbes, a document we already track, and its tests pass: this document can still be fetched and read\./);
     });
 
     it('says that nobody reviewed it and that a second look is welcome', () => {

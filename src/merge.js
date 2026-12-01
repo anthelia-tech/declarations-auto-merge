@@ -5,8 +5,8 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 
 import { mergedComment, setComment } from './comment.js';
-import { createGit, evaluate, invalidatesValidation } from './gate.js';
-import { createGitHub, ownApproval, validationConclusions, validationJobName } from './github.js';
+import { createGit, evaluate } from './gate.js';
+import { checksOf, createGitHub, ownApproval } from './github.js';
 
 const MERGED_LABEL = 'auto-merged';
 
@@ -20,11 +20,10 @@ const { values: options } = parseArgs({
 });
 
 const config = JSON.parse(fs.readFileSync(options.config));
-const { main: validatedMain, decisions } = JSON.parse(fs.readFileSync(options.decisions));
+const { decisions } = JSON.parse(fs.readFileSync(options.decisions));
 const limit = Number.parseInt(options.limit, 10) || 0;
 const reader = createGitHub({ token: process.env.GITHUB_TOKEN, repository: process.env.GITHUB_REPOSITORY });
 const merger = createGitHub({ token: process.env.MERGE_TOKEN, repository: process.env.GITHUB_REPOSITORY });
-const conclusions = await validationConclusions(reader, process.env.GITHUB_RUN_ID);
 const git = createGit('.');
 const runUrl = `${process.env.GITHUB_SERVER_URL}/${process.env.GITHUB_REPOSITORY}/actions/runs/${process.env.GITHUB_RUN_ID}`;
 // The criteria are those of the repository of this workflow, at the version that ran
@@ -55,8 +54,8 @@ async function closeLinkedIssues(pullRequestNumber) {
 }
 
 for (const decision of decisions.filter(({ eligible }) => eligible)) {
-  if (conclusions.get(validationJobName(decision.number)) !== 'success') {
-    record(decision.number, `validation did not pass or did not run`);
+  if (decision.checks.state !== 'success') {
+    record(decision.number, decision.checks.state === 'pending' ? 'tests not finished, left for a later run' : 'tests do not pass');
     continue;
   }
 
@@ -76,14 +75,15 @@ for (const decision of decisions.filter(({ eligible }) => eligible)) {
     const current = evaluate({ pullRequest, git, config });
 
     if (pullRequest.state !== 'open' || !current.eligible || current.headSha !== decision.headSha || JSON.stringify(current.files) !== JSON.stringify(decision.files)) {
-      record(decision.number, `no longer what was tested (${current.reason})`);
+      record(decision.number, `no longer what was evaluated (${current.reason})`);
       continue;
     }
 
-    const changedPaths = git.changes(validatedMain, git.resolve('refs/remotes/origin/main')).map(change => change.path);
+    // A test may have been run again since the evaluation, on the same commit
+    const { state } = await checksOf(reader, decision.headSha);
 
-    if (invalidatesValidation({ changedPaths, serviceIds: decision.services.map(service => service.id) })) {
-      record(decision.number, `main changed since the validation, left for the next run`);
+    if (state !== 'success') {
+      record(decision.number, `tests no longer pass (${state}), left for a later run`);
       continue;
     }
 
@@ -102,7 +102,7 @@ for (const decision of decisions.filter(({ eligible }) => eligible)) {
   }
 
   const title = `Update ${decision.services.map(service => service.id).join(', ')} (#${decision.number})`;
-  const message = `Merged automatically: the tests of the auto-merge workflow pass on ${decision.headSha}.`;
+  const message = `Merged automatically: it meets the criteria for an automatic merge and its tests pass on ${decision.headSha}.`;
 
   if (options['dry-run']) {
     record(decision.number, `would merge as "${title}"`);
