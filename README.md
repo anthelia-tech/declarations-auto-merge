@@ -55,7 +55,7 @@ jobs:
       AUTO_MERGE_APP_PRIVATE_KEY: ${{ secrets.AUTO_MERGE_APP_PRIVATE_KEY }}
 ```
 
-**Pin the workflow to a full commit SHA**, never to a branch or a tag: whoever can change the referenced code can merge into the collection. Update the SHA through a reviewed pull request.
+**Pin the workflow to the full commit SHA of a release**, never to a branch or a tag, and write the version in a comment: whoever can change the referenced code can merge into the collection. Update the SHA through a reviewed pull request, after reading in [`CHANGELOG.md`](CHANGELOG.md) what changed and whether the collection has to adapt.
 
 Inputs: `app-client-id` (without it, nothing is merged: pull requests are only evaluated and commented), `merge-limit` (default 2), `config` (path in the collection of a file that replaces `src/config.json`).
 
@@ -110,7 +110,7 @@ npm test
 
 The code follows the ESLint rules of the other repositories of Anthelia, in [`eslint.config.js`](eslint.config.js), without those of TypeScript and React. `npm run lint:fix` fixes most of what they find.
 
-Commit messages follow [`.commitlintrc.yaml`](.commitlintrc.yaml), as in the other repositories of Anthelia: a header of at most 50 characters, in sentence case and without a final period, then a blank line and a body in sentence case. `npm run commit-messages:lint` checks those of the current branch, as a check does on each pull request.
+[`CONTRIBUTING.md`](CONTRIBUTING.md) describes the rules of commit messages and of the changelog. Each merged pull request that changes the behavior of the workflow publishes a release, listed in [`CHANGELOG.md`](CHANGELOG.md) and on the releases page.
 
 The history of this repository comes from [OpenTermsArchive/sandbox-declarations](https://github.com/OpenTermsArchive/sandbox-declarations), where the workflow was first written: the pull request numbers in the older commit messages refer to that repository.
 
