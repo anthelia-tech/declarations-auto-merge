@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { describe, it, mock } from 'node:test';
 
 import { COMMENT_AUTHOR, COMMENT_MARKER, commentFor, mergedComment, nextStepOf, setComment } from './comment.js';
@@ -102,6 +103,97 @@ describe('comment', () => {
     });
   });
 
+  // Every reason the rules can give, with what its contributor is told: a new reason has to be added here, so that someone decides who acts on it
+  describe('every refusal of the rules', () => {
+    const TO_A_MAINTAINER = 'A maintainer reviews it';
+    const TO_THE_AUTHOR = 'Its author updates it';
+    const AGAIN = 'Evaluated again by the next run';
+
+    // [ reason, comment, next step ]: "maintainer" and "author" are the two comments a refusal can get, null leaves the pull request without a comment
+    const REFUSALS = [
+      [ 'the pull request is a draft', null, TO_THE_AUTHOR ],
+      [ 'the pull request has the "no auto-merge" label', null, TO_A_MAINTAINER ],
+      [ 'the pull request changed while it was being evaluated', null, AGAIN ],
+      [ 'the evaluation could not be completed', null, AGAIN ],
+
+      [ 'the pull request adds a new service', 'maintainer', TO_A_MAINTAINER ],
+      [ 'the pull request adds a file that is not the history of an existing service', 'maintainer', TO_A_MAINTAINER ],
+      [ 'the pull request adds or removes terms types', 'maintainer', TO_A_MAINTAINER ],
+      [ 'the pull request changes more than the terms of a service, such as its name', 'maintainer', TO_A_MAINTAINER ],
+      [ 'the pull request changes more than the selectors of a document or its address on the same website', 'maintainer', TO_A_MAINTAINER ],
+      [ 'the pull request changes something else than JSON files in the declarations directory', 'maintainer', TO_A_MAINTAINER ],
+      [ 'the pull request changes something that is not a regular file', 'maintainer', TO_A_MAINTAINER ],
+      [ 'the pull request deletes a file', 'maintainer', TO_A_MAINTAINER ],
+      [ 'a fetch location changes on a host where anyone can publish', 'maintainer', TO_A_MAINTAINER ],
+
+      [ 'the pull request does not target main', 'author', TO_THE_AUTHOR ],
+      [ 'native auto-merge is enabled on the pull request', 'author', TO_THE_AUTHOR ],
+      [ 'the pull request changes nothing', 'author', TO_THE_AUTHOR ],
+      [ 'the pull request changes too many files', 'author', TO_THE_AUTHOR ],
+      [ 'a changed file has also changed on main since the pull request branched off: rebase it', 'author', TO_THE_AUTHOR ],
+      [ 'a declaration changes while its history file does not', 'author', TO_THE_AUTHOR ],
+      [ 'a history file changes while its declaration does not', 'author', TO_THE_AUTHOR ],
+      [ 'a declaration file changes without changing any terms', 'author', TO_THE_AUTHOR ],
+      [ 'a declaration has no terms', 'author', TO_THE_AUTHOR ],
+      [ 'a declaration combines too many documents', 'author', TO_THE_AUTHOR ],
+      [ 'a file is too large', 'author', TO_THE_AUTHOR ],
+      [ 'a file starts with a byte order mark', 'author', TO_THE_AUTHOR ],
+      [ 'a file is not valid UTF-8', 'author', TO_THE_AUTHOR ],
+      [ 'a file is not valid JSON', 'author', TO_THE_AUTHOR ],
+      [ 'a file is nested too deeply', 'author', TO_THE_AUTHOR ],
+      [ 'a file holds the same key twice in one object', 'author', TO_THE_AUTHOR ],
+      [ 'a file holds a "__proto__" key', 'author', TO_THE_AUTHOR ],
+      [ 'a history file is not an object', 'author', TO_THE_AUTHOR ],
+      [ 'a history file adds terms that the declaration does not have', 'author', TO_THE_AUTHOR ],
+      [ 'a history file drops existing entries', 'author', TO_THE_AUTHOR ],
+      [ 'a history file changes or moves existing entries', 'author', TO_THE_AUTHOR ],
+      [ 'a history file gains an entry for terms whose declaration is unchanged', 'author', TO_THE_AUTHOR ],
+      [ 'each modified terms declaration needs exactly one new history entry, added last', 'author', TO_THE_AUTHOR ],
+      [ 'a history entry is not an object', 'author', TO_THE_AUTHOR ],
+      [ 'a new history entry differs from the declaration it replaces', 'author', TO_THE_AUTHOR ],
+      [ 'a new history entry has no valid "validUntil" date', 'author', TO_THE_AUTHOR ],
+      [ 'a new history entry is valid until a date in the future', 'author', TO_THE_AUTHOR ],
+      [ 'a new history entry is not more recent than the existing ones', 'author', TO_THE_AUTHOR ],
+      [ 'a fetch location is too long', 'author', TO_THE_AUTHOR ],
+      [ 'a fetch location is not a valid URL', 'author', TO_THE_AUTHOR ],
+      [ 'a fetch location does not use https', 'author', TO_THE_AUTHOR ],
+      [ 'a fetch location holds credentials', 'author', TO_THE_AUTHOR ],
+      [ 'a fetch location sets a port', 'author', TO_THE_AUTHOR ],
+      [ 'a fetch location is not in canonical form', 'author', TO_THE_AUTHOR ],
+      [ 'a fetch location targets an IP address', 'author', TO_THE_AUTHOR ],
+      [ 'a fetch location targets a host that is not a public domain name', 'author', TO_THE_AUTHOR ],
+      [ 'a fetch location uses an internationalized host name', 'author', TO_THE_AUTHOR ],
+    ];
+
+    const COMMENTS = {
+      maintainer: /^Thank you for this contribution! It cannot be merged automatically, because .+: only changes that meet the criteria for an automatic merge are merged without a review\.\n\nIt needs a review by a maintainer\.$/,
+      author: /^Thank you for this contribution! It cannot be merged automatically yet, because .+\.\n\nOnce you update the pull request, it will be checked again within the hour\. If the change cannot be made this way, it needs a review by a maintainer\.$/,
+    };
+
+    it('lists every reason the rules can give', () => {
+      const source = fs.readFileSync(new URL('./gate.js', import.meta.url), 'utf8').replaceAll('${NO_AUTO_MERGE_LABEL}', 'no auto-merge');
+      const reasons = [...source.matchAll(/refuse\((['`])(.+?)\1\)|reason: '(.+?)'/g)].map(match => match[2] ?? match[3]).filter(reason => reason !== 'eligible');
+
+      reasons.push('the evaluation could not be completed');
+
+      assert.deepEqual(new Set(reasons), new Set(REFUSALS.map(([reason]) => reason)));
+    });
+
+    for (const [ reason, comment, nextStep ] of REFUSALS) {
+      it(`${comment ? `tells the ${comment}` : 'says nothing'} when ${reason}`, () => {
+        const text = commentOn(refused(reason));
+
+        if (comment) {
+          assert.match(text.replace(`${COMMENT_MARKER}\n\n`, ''), COMMENTS[comment]);
+        } else {
+          assert.equal(text, null);
+        }
+
+        assert.equal(nextStepOf(refused(reason)), nextStep);
+      });
+    }
+  });
+
   describe('next step', () => {
     it('merges a pull request whose tests pass', () => assert.match(nextStepOf(eligible('success')), /^Merged by this run/));
     it('waits for tests that are running', () => assert.equal(nextStepOf(eligible('pending')), 'Merged once its tests pass'));
@@ -163,6 +255,61 @@ describe('comment', () => {
       await setComment(github, 7, () => null);
 
       assert.equal(github.post.mock.callCount() + github.patch.mock.callCount(), 0);
+    });
+  });
+
+  // What a contributor sees on a pull request, one hourly run after the other
+  describe('across runs', () => {
+    const services = [{ id: 'Forbes', types: ['Privacy Policy'] }];
+
+    function fakeRepository() {
+      const comments = [];
+
+      return {
+        comments,
+        list: async () => comments,
+        post: async (path, { body: text }) => comments.push({ id: comments.length + 1, body: text, user: { login: COMMENT_AUTHOR } }),
+        patch: async (path, { body: text }) => { comments.find(({ id }) => id === Number(path.split('/').at(-1))).body = text; },
+      };
+    }
+
+    it('keeps a single comment that follows the pull request from its refusal to its merge', async () => {
+      const github = fakeRepository();
+      const run = decision => setComment(github, 1, () => commentFor(decision, {}));
+      const seen = [];
+
+      for (const decision of [
+        refused('a declaration changes while its history file does not'),
+        { ...eligible('pending'), services },
+        { ...eligible('failure', [{ name: 'validate_modified_declarations', url: 'https://example.com/job/1' }]), services },
+        { ...eligible('pending'), services },
+        { ...eligible('success'), services },
+      ]) {
+        await run(decision);
+        seen.push(github.comments[0].body);
+      }
+
+      await setComment(github, 1, () => mergedComment({ ...eligible('success'), services }, { runUrl: 'https://example.com/run' }));
+      seen.push(github.comments[0].body);
+
+      assert.equal(github.comments.length, 1);
+      assert.match(seen[0], /cannot be merged automatically yet, because a declaration changes while its history file does not/);
+      assert.match(seen[1], /It will be merged once its tests pass\./);
+      assert.match(seen[2], /its tests do not pass: \[validate_modified_declarations\]/);
+      assert.match(seen[3], /It will be merged once its tests pass\./);
+      assert.match(seen[4], /Its tests pass: it will be merged within the next hours\./);
+      assert.match(seen[5], /It was merged automatically/);
+    });
+
+    it('leaves the comment of a pull request that a maintainer takes over as it was', async () => {
+      const github = fakeRepository();
+
+      await setComment(github, 1, () => commentFor(refused('the pull request adds a new service'), {}));
+      const before = github.comments[0].body;
+
+      await setComment(github, 1, () => commentFor(refused('the pull request has the "no auto-merge" label'), {}));
+
+      assert.equal(github.comments[0].body, before);
     });
   });
 });
