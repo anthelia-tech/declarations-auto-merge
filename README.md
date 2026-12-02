@@ -235,7 +235,7 @@ Follow these steps in order:
 
 ### Configuration
 
-The default configuration, [`src/config.json`](src/config.json), lists the hosts where anyone can publish, such as `github.com`: on these hosts and their subdomains, an address cannot change automatically. A collection can replace it with its own file, read on its `main` branch, whose path it gives in the `config` input:
+The default configuration, [`src/config.json`](src/config.json), lists the hosts where anyone can publish, such as `github.com`: on these hosts and their subdomains, an address cannot change automatically. A collection can replace it with its own file, such as `.github/auto-merge.json`:
 
 ```json
 {
@@ -243,6 +243,16 @@ The default configuration, [`src/config.json`](src/config.json), lists the hosts
   "limits": { "files": 20 }
 }
 ```
+
+and give its path, from the root of the collection, in the `config` input of its workflow:
+
+```yaml
+    with:
+      app-client-id: ${{ vars.AUTO_MERGE_APP_CLIENT_ID }}
+      config: .github/auto-merge.json
+```
+
+The workflow reads the file on `main`, so a pull request cannot change the configuration that applies to it. A pull request that changes the file is never merged automatically, as it is outside the declarations directory.
 
 The file replaces the default one as a whole: a `sharedHosts` list left out is empty, so copy the default list and add to it. A limit left out keeps its default value:
 
