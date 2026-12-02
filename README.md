@@ -50,80 +50,84 @@ A pull request is merged only when all of these hold:
 
 ## What is not merged
 
-Every reason for which a pull request is not merged is listed below, in the order the workflow checks them: only the first one met is given. The reasons of the rules appear as written here in the summary of the run and in the comment on the pull request, which calls it "it" instead of "the pull request". Those of the tests and of the merge are summed up: the comment gives the failing tests, and the summary of the merge job tells why a pull request that met the criteria was not merged. The last column tells who takes it from there:
+Every reason for which a pull request is not merged is listed below, in the order the workflow checks them: only the first one met is given. The reasons of the rules appear as written here in the summary of the run and in the comment on the pull request, which calls it "it" instead of "the pull request". Those of the tests and of the merge are summed up: the comment gives the failing tests, and the summary of the merge job tells why a pull request that met the criteria was not merged.
 
-- **a maintainer**: the change is outside what merges on its own, whatever its author does. The comment says that a maintainer reviews it;
-- **its author**: the change could be merged once updated. The comment says why it is not merged yet, and the pull request is evaluated again within the hour after each update;
-- **the next run**: the refusal says nothing about the change, and the pull request gets no comment.
+A pull request that is not merged automatically stays open: the workflow never closes one, and maintainers review and merge it like any other, as the collection decides. The last column only tells whether the workflow can still merge it:
+
+- **No**: the change is outside what merges on its own, whatever is updated. The comment says that it needs a review by a maintainer;
+- **If updated**: an update can bring the change within the criteria. The comment says what stops it, and the pull request is evaluated again within the hour after each update. Whether its author updates it or a maintainer reviews it as it is remains up to the collection;
+- **Evaluated again by the next run**: the refusal says nothing about the change, which the next run evaluates as if for the first time.
+
+Drafts, pull requests with the `no auto-merge` label and those evaluated again by the next run get no new comment.
 
 The examples change `declarations/Example.json` and `declarations/Example.history.json`, where the Terms of Service of Example are fetched from `https://example.com/terms`. The limits are those of `src/config.json`, which a collection can replace.
 
-| Reason | Example | Left to |
+| Reason | Example | Merged automatically? |
 |---|---|---|
 | **State of the pull request** | | |
-| the pull request is a draft | A pull request opened as a draft | its author, without a comment, until it is marked ready for review |
-| the pull request does not target main | A pull request into a `staging` branch | its author |
-| the pull request has the "no auto-merge" label | A maintainer puts the label on it | a maintainer, without a comment |
-| native auto-merge is enabled on the pull request | Someone clicked *Enable auto-merge* on the pull request | its author |
-| the pull request changed while it was being evaluated | A commit is pushed while the workflow runs | the next run |
-| the evaluation could not be completed | An error of Git or of the GitHub API | the next run |
+| the pull request is a draft | A pull request opened as a draft | Once ready for review |
+| the pull request does not target main | A pull request into a `staging` branch | If updated |
+| the pull request has the "no auto-merge" label | A maintainer puts the label on it | No, while it has the label |
+| native auto-merge is enabled on the pull request | Someone clicked *Enable auto-merge* on the pull request | Once native auto-merge is disabled |
+| the pull request changed while it was being evaluated | A commit is pushed while the workflow runs | Evaluated again by the next run |
+| the evaluation could not be completed | An error of Git or of the GitHub API | Evaluated again by the next run |
 | **Files** | | |
-| the pull request changes nothing | The changes of the branch were reverted | its author |
-| the pull request changes too many files | 11 files changed, for a limit of 10 | its author |
-| the pull request changes something else than JSON files in the declarations directory | `README.md`, `declarations/Example.filters.js` or `declarations/archive/Example.json` changes | a maintainer |
-| the pull request deletes a file | `declarations/Example.history.json` is deleted | a maintainer |
-| the pull request changes something that is not a regular file | `declarations/Example.json` becomes executable or a symbolic link | a maintainer |
-| the pull request adds a new service | `declarations/NewService.json` is added | a maintainer |
-| a changed file has also changed on main since the pull request branched off: rebase it | Another pull request changed `declarations/Example.json` on `main` | its author |
-| a history file changes while its declaration does not | Only `declarations/Example.history.json` changes | its author |
-| a declaration changes while its history file does not | Only `declarations/Example.json` changes | its author |
-| a file is too large | `declarations/Example.json` weighs more than 200 kB | its author |
+| the pull request changes nothing | The changes of the branch were reverted | If updated |
+| the pull request changes too many files | 11 files changed, for a limit of 10 | If updated |
+| the pull request changes something else than JSON files in the declarations directory | `README.md`, `declarations/Example.filters.js` or `declarations/archive/Example.json` changes | No |
+| the pull request deletes a file | `declarations/Example.history.json` is deleted | No |
+| the pull request changes something that is not a regular file | `declarations/Example.json` becomes executable or a symbolic link | No |
+| the pull request adds a new service | `declarations/NewService.json` is added | No |
+| a changed file has also changed on main since the pull request branched off: rebase it | Another pull request changed `declarations/Example.json` on `main` | Once rebased |
+| a history file changes while its declaration does not | Only `declarations/Example.history.json` changes | If updated |
+| a declaration changes while its history file does not | Only `declarations/Example.json` changes | If updated |
+| a file is too large | `declarations/Example.json` weighs more than 200 kB | If updated |
 | **Format of the files** | | |
-| a file starts with a byte order mark | The file was saved as "UTF-8 with BOM" | its author |
-| a file is not valid UTF-8 | The file was saved in Latin-1 with an accented letter | its author |
-| a file is not valid JSON | `"select": "main article",}` | its author |
-| a file is nested too deeply | More than 32 nested objects or arrays | its author |
-| a file holds the same key twice in one object | `{ "select": ".legal", "select": "main" }` | its author |
-| a file holds a "\_\_proto\_\_" key | `{ "__proto__": { "select": "main" } }` | its author |
+| a file starts with a byte order mark | The file was saved as "UTF-8 with BOM" | If updated |
+| a file is not valid UTF-8 | The file was saved in Latin-1 with an accented letter | If updated |
+| a file is not valid JSON | `"select": "main article",}` | If updated |
+| a file is nested too deeply | More than 32 nested objects or arrays | If updated |
+| a file holds the same key twice in one object | `{ "select": ".legal", "select": "main" }` | If updated |
+| a file holds a "\_\_proto\_\_" key | `{ "__proto__": { "select": "main" } }` | If updated |
 | **Declaration** | | |
-| a declaration has no terms | The `terms` object is removed from `declarations/Example.json` | its author |
-| the pull request changes more than the terms of a service, such as its name | `"name": "Example"` becomes `"name": "Example Inc."` | a maintainer |
-| the pull request adds or removes terms types | A `Privacy Policy` is added to the terms of Example | a maintainer |
-| the pull request changes more than the selectors of a document or its address on the same website | A `filter` is added, or `https://example.com/terms` becomes `https://www.example.com/terms` | a maintainer |
-| a declaration file changes without changing any terms | Only the indentation or the order of the keys changes | its author |
-| a declaration combines too many documents | A `combine` of more than 20 documents | its author |
+| a declaration has no terms | The `terms` object is removed from `declarations/Example.json` | If updated |
+| the pull request changes more than the terms of a service, such as its name | `"name": "Example"` becomes `"name": "Example Inc."` | No |
+| the pull request adds or removes terms types | A `Privacy Policy` is added to the terms of Example | No |
+| the pull request changes more than the selectors of a document or its address on the same website | A `filter` is added, or `https://example.com/terms` becomes `https://www.example.com/terms` | No |
+| a declaration file changes without changing any terms | Only the indentation or the order of the keys changes | If updated |
+| a declaration combines too many documents | A `combine` of more than 20 documents | If updated |
 | **New address** | | |
-| a fetch location is too long | An address of more than 2,048 characters | its author |
-| a fetch location does not use https | `http://example.com/terms` | its author |
-| a fetch location holds credentials | `https://user:secret@example.com/terms` | its author |
-| a fetch location sets a port | `https://example.com:8443/terms` | its author |
-| a fetch location is not in canonical form | `https://Example.com/terms` or `https://example.com/legal terms` | its author |
-| a fetch location targets an IP address | `https://203.0.113.7/legal`, when the document was fetched from `https://203.0.113.7/terms` | its author |
-| a fetch location targets a host that is not a public domain name | `https://intranet/legal`, when the document was fetched from `https://intranet/terms` | its author |
-| a fetch location uses an internationalized host name | `https://xn--bcher-kva.example/legal`, when the document was fetched from `https://xn--bcher-kva.example/terms` | its author |
-| a fetch location changes on a host where anyone can publish | `https://github.com/example/legal/blob/main/terms.md` becomes `https://github.com/example/legal/blob/main/tos.md` | a maintainer |
+| a fetch location is too long | An address of more than 2,048 characters | If updated |
+| a fetch location does not use https | `http://example.com/terms` | If updated |
+| a fetch location holds credentials | `https://user:secret@example.com/terms` | If updated |
+| a fetch location sets a port | `https://example.com:8443/terms` | If updated |
+| a fetch location is not in canonical form | `https://Example.com/terms` or `https://example.com/legal terms` | If updated |
+| a fetch location targets an IP address | `https://203.0.113.7/legal`, when the document was fetched from `https://203.0.113.7/terms` | If updated |
+| a fetch location targets a host that is not a public domain name | `https://intranet/legal`, when the document was fetched from `https://intranet/terms` | If updated |
+| a fetch location uses an internationalized host name | `https://xn--bcher-kva.example/legal`, when the document was fetched from `https://xn--bcher-kva.example/terms` | If updated |
+| a fetch location changes on a host where anyone can publish | `https://github.com/example/legal/blob/main/terms.md` becomes `https://github.com/example/legal/blob/main/tos.md` | No |
 | **History** | | |
-| a history file is not an object | `declarations/Example.history.json` holds `[]` | its author |
-| a history file adds terms that the declaration does not have | An entry for a `Privacy Policy` that Example does not track | its author |
-| a history file drops existing entries | An entry already on `main` is removed | its author |
-| a history file changes or moves existing entries | The `validUntil` date of an earlier entry is corrected | its author |
-| a history file gains an entry for terms whose declaration is unchanged | A new entry for the Privacy Policy, while only the Terms of Service change | its author |
-| each modified terms declaration needs exactly one new history entry, added last | The selector changes without a new entry, or with two | its author |
-| a history entry is not an object | The new entry is `".legal-content"` | its author |
-| a new history entry differs from the declaration it replaces | The new entry has `"select": ".legal"` while the declaration on `main` has `".legal-content"` | its author |
-| a new history entry has no valid "validUntil" date | `"validUntil": "2026-11-28"`, without a time | its author |
-| a new history entry is valid until a date in the future | `"validUntil": "2099-01-01T00:00:00Z"` | its author |
-| a new history entry is not more recent than the existing ones | `"validUntil": "2025-01-01T00:00:00Z"`, while the last entry ends on `2026-03-01T00:00:00Z` | its author |
+| a history file is not an object | `declarations/Example.history.json` holds `[]` | If updated |
+| a history file adds terms that the declaration does not have | An entry for a `Privacy Policy` that Example does not track | If updated |
+| a history file drops existing entries | An entry already on `main` is removed | If updated |
+| a history file changes or moves existing entries | The `validUntil` date of an earlier entry is corrected | If updated |
+| a history file gains an entry for terms whose declaration is unchanged | A new entry for the Privacy Policy, while only the Terms of Service change | If updated |
+| each modified terms declaration needs exactly one new history entry, added last | The selector changes without a new entry, or with two | If updated |
+| a history entry is not an object | The new entry is `".legal-content"` | If updated |
+| a new history entry differs from the declaration it replaces | The new entry has `"select": ".legal"` while the declaration on `main` has `".legal-content"` | If updated |
+| a new history entry has no valid "validUntil" date | `"validUntil": "2026-11-28"`, without a time | If updated |
+| a new history entry is valid until a date in the future | `"validUntil": "2099-01-01T00:00:00Z"` | If updated |
+| a new history entry is not more recent than the existing ones | `"validUntil": "2025-01-01T00:00:00Z"`, while the last entry ends on `2026-03-01T00:00:00Z` | If updated |
 | **Tests of the collection** | | |
-| its tests do not pass | `validate_modified_declarations` fails: the selector matches nothing on the page | its author; a maintainer if the page cannot be reached from the servers of GitHub |
-| its tests are running | `validate_modified_declarations` has not finished, or the workflows of a fork wait for the approval of a maintainer | the next run, which merges it once they pass |
+| its tests do not pass | `validate_modified_declarations` fails: the selector matches nothing on the page | If updated so that its tests pass |
+| its tests are running | `validate_modified_declarations` has not finished, or the workflows of a fork wait for the approval of a maintainer | Once its tests pass |
 | **Merge** | | |
-| this run reached its limit of merges | A third pull request can be merged, for a `merge-limit` of 2 | the next run |
-| it changed since it was evaluated | A commit is pushed, or an earlier merge of the run changed the same file on `main` | the next run |
-| its tests changed since it was evaluated | A test is run again and fails between the evaluation and the merge | the next run |
-| it could not be checked again | The GitHub API does not answer just before the merge | the next run |
-| GitHub refused the merge | The protection of `main` requires a test that is missing on the pull request | a maintainer: the approval of the App is dismissed, and the next run does not try this commit again |
-| merging this commit already failed | GitHub refused the merge of this commit in an earlier run | a maintainer, until a new commit is pushed |
+| this run reached its limit of merges | A third pull request can be merged, for a `merge-limit` of 2 | Yes, by the next run |
+| it changed since it was evaluated | A commit is pushed, or an earlier merge of the run changed the same file on `main` | Evaluated again by the next run |
+| its tests changed since it was evaluated | A test is run again and fails between the evaluation and the merge | Evaluated again by the next run |
+| it could not be checked again | The GitHub API does not answer just before the merge | Evaluated again by the next run |
+| GitHub refused the merge | The protection of `main` requires a test that is missing on the pull request | No, unless a new commit is pushed: the approval of the App is dismissed |
+| merging this commit already failed | GitHub refused the merge of this commit in an earlier run | No, unless a new commit is pushed |
 
 ## How it works
 
