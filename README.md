@@ -123,7 +123,7 @@ The examples change `declarations/Example.json` and `declarations/Example.histor
 | a new history entry is not more recent than the existing ones | `"validUntil": "2025-01-01T00:00:00Z"`, while the last entry ends on `2026-03-01T00:00:00Z` | Once updated |
 | **Tests of the collection** | | |
 | its tests do not pass | `validate_modified_declarations` fails: the selector matches nothing on the page | Once its tests pass |
-| its tests are running | `validate_modified_declarations` has not finished or has not started yet, as when the workflows of a fork wait for the approval of a maintainer | Once its tests pass |
+| its tests are running | `validate_modified_declarations` has not finished or has not started yet, as when the workflows of a fork wait for the approval of a maintainer, or a test named in `required-checks` is not on the pull request at all, as when the name is misspelled: the summary of the run names the tests it waits for | Once its tests pass |
 | **Merge** | | |
 | this run reached its limit of merges | A third pull request can be merged, for a `merge-limit` of 2 | By the next run |
 | it changed since it was evaluated | A commit is pushed, or an earlier merge of the run changed the same file on `main` | By the next run |
@@ -139,6 +139,8 @@ The workflow runs three jobs:
 1. **evaluate** reads every open pull request from Git objects, without checking it out or running any of its code, applies the rules of `src/gate.js`, and reads the tests of the collection on the pull requests that the rules accept. It does not validate the declarations itself: the tests of the collection already do, on each pull request, and decide its merge anyway through the protection of `main`;
 2. **report** writes a single comment on each pull request it evaluates, edited in place on later runs, that tells where it stands: why it is not merged, or that it will be. On the pull requests whose state and files the rules accept, unless they change more than how documents are extracted, it also sets an `automatic merge` status, whose *Details* link leads to the failing test if any;
 3. **merge** evaluates each pull request and reads its tests again just before merging it, then approves it and squash-merges it as a GitHub App, with a title and a message written by the workflow. A merge that GitHub cannot do yet is tried again a few seconds later; a refused merge dismisses the approval, and a commit is tried by at most three runs before the comment and the status of the pull request leave it to a maintainer. It closes the issues the pull request fixes whose title names one of the services it changes, as the issues the tracking opens do, and leaves the others to a maintainer, since the description of the pull request is not reviewed. It labels the pull request `auto-merged`, and replaces its comment with one that says it was merged because it meets the criteria above, without a review by a person, which remains welcome.
+
+The jobs only run on `main`: run by hand from another branch, the workflow skips all three, so a change of its call or of its inputs can only be tried once it is on `main`.
 
 The scripts are always checked out at the commit of the workflow that runs (`job.workflow_sha`), so pinning the workflow pins the rules as well.
 
