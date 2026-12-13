@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { describe, it, mock } from 'node:test';
 
-import { COMMENT_AUTHOR, COMMENT_MARKER, commentFor, mergedComment, nextStepOf, setComment } from './comment.js';
+import { COMMENT_AUTHOR, COMMENT_MARKER, commentFor, mergedComment, mergeGivenUp, nextStepOf, setComment } from './comment.js';
+import { MERGE_ATTEMPTS } from './github.js';
 
 const refused = reason => ({ number: 1, eligible: false, reason });
 const eligible = (state, failing = []) => ({ number: 1, eligible: true, withinScope: true, checks: { state, failing } });
@@ -15,7 +16,7 @@ describe('comment', () => {
 
       assert.ok(text.startsWith(COMMENT_MARKER));
       assert.match(text, /Thank you for this contribution! It cannot be merged automatically yet, because a changed file has also changed on main since the pull request branched off: rebase it\./);
-      assert.match(text, /Once you update the pull request, it will be checked again within the hour/);
+      assert.match(text, /Once you update the pull request, it will be checked again at the next run of the automatic merge/);
     });
 
     it('says that a maintainer reviews a pull request outside what merges on its own', () => {
@@ -60,7 +61,7 @@ describe('comment', () => {
 
       assert.ok(text.startsWith(COMMENT_MARKER));
       assert.match(text, /Thank you for this contribution! It can be merged automatically, as it meets the criteria for an automatic merge: it only adjusts how we extract the Privacy Policy of Forbes, a document we already track\./);
-      assert.match(text, /Its tests pass: it will be merged within the next hours\./);
+      assert.match(text, /Its tests pass: it will be merged by this run of the automatic merge or the next one\./);
     });
 
     it('tells a pull request whose tests are not finished that it will be merged once they pass, naming every document it changes', () => {
@@ -68,6 +69,22 @@ describe('comment', () => {
 
       assert.match(text, /we extract the Terms of Service and Privacy Policy of A and the Imprint of B, documents we already track\./);
       assert.match(text, /It will be merged once its tests pass\./);
+    });
+
+    it('tells a pull request whose merge GitHub refused at every attempt that a maintainer reviews it', () => {
+      const text = commentOn({ ...eligible('success'), mergeFailures: MERGE_ATTEMPTS, services: [{ id: 'Forbes', types: ['Privacy Policy'] }] });
+
+      assert.match(text, new RegExp(`It meets the criteria for an automatic merge and its tests pass, but GitHub refused to merge it ${MERGE_ATTEMPTS} times: the summaries of the runs of the automatic merge tell why\\.`));
+      assert.match(text, /It needs a review by a maintainer\. A new commit on the pull request lets it be tried again\./);
+      assert.doesNotMatch(text, /will be merged/);
+    });
+
+    it('still tells a pull request whose merge failed fewer times that it will be merged', () => {
+      assert.match(commentOn({ ...eligible('success'), mergeFailures: MERGE_ATTEMPTS - 1, services: [{ id: 'Forbes', types: ['Privacy Policy'] }] }), /it will be merged by this run of the automatic merge or the next one/);
+    });
+
+    it('tells about failing tests rather than about earlier merges, which they would not explain', () => {
+      assert.equal(mergeGivenUp({ ...eligible('failure'), mergeFailures: MERGE_ATTEMPTS }), false);
     });
 
     it('links to the criteria when their address is known', () => {
@@ -117,7 +134,6 @@ describe('comment', () => {
       [ 'the evaluation could not be completed', null, AGAIN ],
 
       [ 'the pull request adds a new service', 'maintainer', TO_A_MAINTAINER ],
-      [ 'the pull request adds a file that is not the history of an existing service', 'maintainer', TO_A_MAINTAINER ],
       [ 'the pull request adds or removes terms types', 'maintainer', TO_A_MAINTAINER ],
       [ 'the pull request changes more than the terms of a service, such as its name', 'maintainer', TO_A_MAINTAINER ],
       [ 'the pull request changes more than the selectors of a document or its address on the same website', 'maintainer', TO_A_MAINTAINER ],
@@ -167,7 +183,7 @@ describe('comment', () => {
 
     const COMMENTS = {
       maintainer: /^Thank you for this contribution! It cannot be merged automatically, because .+: only changes that meet the criteria for an automatic merge are merged without a review\.\n\nIt needs a review by a maintainer\.$/,
-      author: /^Thank you for this contribution! It cannot be merged automatically yet, because .+\.\n\nOnce you update the pull request, it will be checked again within the hour\. If the change cannot be made this way, it needs a review by a maintainer\.$/,
+      author: /^Thank you for this contribution! It cannot be merged automatically yet, because .+\.\n\nOnce you update the pull request, it will be checked again at the next run of the automatic merge\. If the change cannot be made this way, it needs a review by a maintainer\.$/,
     };
 
     it('lists every reason the rules can give', () => {
@@ -198,6 +214,7 @@ describe('comment', () => {
     it('merges a pull request whose tests pass', () => assert.match(nextStepOf(eligible('success')), /^Merged by this run/));
     it('waits for tests that are running', () => assert.equal(nextStepOf(eligible('pending')), 'Merged once its tests pass'));
     it('leaves failing tests to the author', () => assert.equal(nextStepOf(eligible('failure')), 'Its author fixes its tests'));
+    it('leaves to a maintainer a pull request whose merge GitHub refused at every attempt', () => assert.equal(nextStepOf({ ...eligible('success'), mergeFailures: MERGE_ATTEMPTS }), 'A maintainer reviews it'));
     it('leaves to a maintainer what is outside the criteria', () => assert.equal(nextStepOf(refused('the pull request adds a new service')), 'A maintainer reviews it'));
     it('leaves to a maintainer a pull request with the "no auto-merge" label', () => assert.equal(nextStepOf(refused('the pull request has the "no auto-merge" label')), 'A maintainer reviews it'));
     it('leaves to the author what the author can fix', () => assert.equal(nextStepOf(refused('a changed file has also changed on main since the pull request branched off: rebase it')), 'Its author updates it'));
@@ -297,7 +314,7 @@ describe('comment', () => {
       assert.match(seen[1], /It will be merged once its tests pass\./);
       assert.match(seen[2], /its tests do not pass: \[validate_modified_declarations\]/);
       assert.match(seen[3], /It will be merged once its tests pass\./);
-      assert.match(seen[4], /Its tests pass: it will be merged within the next hours\./);
+      assert.match(seen[4], /Its tests pass: it will be merged by this run of the automatic merge or the next one\./);
       assert.match(seen[5], /It was merged automatically/);
     });
 

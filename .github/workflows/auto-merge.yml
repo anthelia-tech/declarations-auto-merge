@@ -13,7 +13,11 @@ on:
         type: number
         default: 2
       config:
-        description: Path, in the collection, of a configuration file that replaces the default one of this repository
+        description: Path, in the collection, of a configuration file that adds to the default one of this repository
+        type: string
+        default: ''
+      required-checks:
+        description: Names of the tests that must be on a pull request and pass before it is merged, one per line or separated by commas, such as those that the protection of main requires
         type: string
         default: ''
     secrets:
@@ -52,13 +56,20 @@ jobs:
         run: test -n "$WORKFLOW_SHA" && test "$(git -C .auto-merge rev-parse HEAD)" = "$WORKFLOW_SHA"
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 20
+          node-version: 24
       - name: List open pull requests
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh api --paginate "repos/$GITHUB_REPOSITORY/pulls?state=open&per_page=100" | jq -s 'add // []' > pulls.json
       - name: Fetch the pull requests without checking them out
-        run: jq -r '.[].number | tonumber | "+refs/pull/\(.)/head:refs/pr/\(.)"' pulls.json | xargs -r git fetch --quiet origin
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        # The checkouts keep no credentials, which a private repository needs: the token is given to this command only, through the environment of Git
+        run: |
+          AUTHORIZATION=$(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 -w0)
+          echo "::add-mask::$AUTHORIZATION"
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="http.$GITHUB_SERVER_URL/.extraheader" GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $AUTHORIZATION"
+          jq -r '.[].number | tonumber | "+refs/pull/\(.)/head:refs/pr/\(.)"' pulls.json | xargs -r git fetch --quiet origin
       - name: Apply the rules
         env:
           CONFIG: ${{ inputs.config }}
@@ -67,6 +78,7 @@ jobs:
       - name: Read the tests of the pull requests that the rules accept
         env:
           GITHUB_TOKEN: ${{ github.token }}
+          REQUIRED_CHECKS: ${{ inputs.required-checks }}
         run: node .auto-merge/src/checks.js --decisions decisions.json
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -94,7 +106,7 @@ jobs:
         run: test -n "$WORKFLOW_SHA" && test "$(git -C .auto-merge rev-parse HEAD)" = "$WORKFLOW_SHA"
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 20
+          node-version: 24
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: decisions
@@ -103,6 +115,8 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           AUTO_MERGE_REPOSITORY: ${{ job.workflow_repository }}
           AUTO_MERGE_SHA: ${{ job.workflow_sha }}
+          # Without the App, the merge job does not run: the comments must not promise a merge
+          MERGES_ENABLED: ${{ inputs.app-client-id != '' }}
         run: node .auto-merge/src/report.js --decisions decisions.json
 
   merge:
@@ -116,7 +130,7 @@ jobs:
     permissions:
       contents: read
       checks: read # the tests of each pull request, read again just before merging it
-      statuses: read
+      statuses: write # to say on the pull request that its merge failed
       pull-requests: write # to say on the pull request that it was merged, and why
       issues: write # to close the issues that a merged pull request fixes
     steps:
@@ -147,7 +161,7 @@ jobs:
         run: test -n "$WORKFLOW_SHA" && test "$(git -C .auto-merge rev-parse HEAD)" = "$WORKFLOW_SHA"
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 20
+          node-version: 24
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: decisions
@@ -163,6 +177,7 @@ jobs:
           MERGE_BOT: ${{ steps.app.outputs.app-slug }}[bot]
           LIMIT: ${{ inputs.merge-limit }}
           CONFIG: ${{ inputs.config }}
+          REQUIRED_CHECKS: ${{ inputs.required-checks }}
           AUTO_MERGE_REPOSITORY: ${{ job.workflow_repository }}
           AUTO_MERGE_SHA: ${{ job.workflow_sha }}
         run: node .auto-merge/src/merge.js --decisions decisions.json --limit "$LIMIT" ${CONFIG:+--config "$CONFIG"}

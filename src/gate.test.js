@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
 
-import { checkLocation, classify, createGit, evaluate, parseStrictJSON, Refusal } from './gate.js';
+import { checkLocation, classify, createGit, evaluate, mergeConfig, parseStrictJSON, Refusal } from './gate.js';
 
 const NOW = new Date('2026-11-18T00:00:00Z');
 const CONFIG = { sharedHosts: ['shared.example'], limits: {} };
@@ -106,7 +106,7 @@ describe('gate', () => {
 
       assert.equal(decision.eligible, true, decision.reason);
       assert.equal(decision.withinScope, true);
-      assert.deepEqual(decision.services, [{ id: 'Service', types: ['Terms of Service'] }]);
+      assert.deepEqual(decision.services, [{ id: 'Service', name: 'Service', types: ['Terms of Service'] }]);
       assert.deepEqual(decision.files.map(file => file.path), [ 'declarations/Service.json', 'declarations/Service.history.json' ]);
     });
 
@@ -369,6 +369,7 @@ describe('gate', () => {
     it('refuses an IPv4 address', () => refuses('https://169.254.169.254/latest', /IP address/));
     it('refuses an IPv4 address written as a number', () => refuses('https://2130706433/', /canonical/));
     it('refuses an IPv6 address', () => refuses('https://[::1]/', /IP address/));
+    it('refuses a location that is not a string', () => refuses(['https://service.example/terms'], /not a valid URL/));
     it('refuses a host without a domain', () => refuses('https://localhost/terms', /public domain/));
     it('refuses an internationalized host', () => refuses('https://xn--80ak6aa92e.com/', /internationalized/));
     it('refuses a host where anyone can publish', () => refuses('https://someone.shared.example/terms', /anyone can publish/));
@@ -378,17 +379,50 @@ describe('gate', () => {
       const config = JSON.parse(fs.readFileSync(new URL('./config.json', import.meta.url)));
 
       // Hosts that declarations of this collection track, where anyone can publish a page
-      for (const location of [ 'https://gist.github.com/someone/1234', 'https://substack.com/home/post/p-1234' ]) {
+      for (const location of [
+        'https://gist.github.com/someone/1234',
+        'https://substack.com/home/post/p-1234',
+        'https://www.iubenda.com/privacy-policy/1234',
+        'https://intercom.help/someone/en/articles/1234',
+        'https://storage.googleapis.com/someone/terms.html',
+        'https://someone.s3.amazonaws.com/terms.html',
+        'https://www.facebook.com/someone/posts/1234',
+        'https://web.archive.org/web/2026/https://someone.example/terms',
+      ]) {
         it(`refuses ${location}`, () => {
           assert.throws(() => checkLocation(location, config), error => error instanceof Refusal && /anyone can publish/.test(error.message));
         });
       }
     });
 
+    describe('configuration of a collection', () => {
+      const defaults = { sharedHosts: [ 'github.com', 'gitlab.com' ], limits: {} };
+
+      it('adds its hosts to the default ones, which it cannot remove', () => {
+        assert.deepEqual(mergeConfig(defaults, { sharedHosts: [ 'gitlab.com', 'wiki.example.org' ] }).sharedHosts, [ 'github.com', 'gitlab.com', 'wiki.example.org' ]);
+      });
+
+      // A file that only raises a limit used to empty the list of hosts
+      it('keeps the default hosts when it only sets a limit', () => {
+        assert.deepEqual(mergeConfig(defaults, { limits: { files: 20 } }), { sharedHosts: [ 'github.com', 'gitlab.com' ], limits: { files: 20 } });
+      });
+
+      it('refuses hosts that are not a list of names', () => {
+        assert.throws(() => mergeConfig(defaults, { sharedHosts: 'wiki.example.org' }), /not a list/);
+      });
+    });
+
     it('refuses a location moved on a host where anyone can publish in a pull request', () => {
       const pullRequest = openPullRequest({ 'declarations/Service.json': json(fixedDeclaration({ fetch: 'https://service.example/someone/terms' })), 'declarations/Service.history.json': json(fixedHistory()) });
 
       assertRefused(decide(pullRequest, { ...CONFIG, sharedHosts: ['service.example'] }), /anyone can publish/);
+    });
+
+    // The URL parser reads a list as a string: the host would then look unchanged, and the location escape every check
+    it('refuses a location given as a list in a pull request', () => {
+      const pullRequest = openPullRequest({ 'declarations/Service.json': json(fixedDeclaration({ fetch: ['http://user:secret@service.example:8443/terms'] })), 'declarations/Service.history.json': json(fixedHistory()) });
+
+      assertRefused(decide(pullRequest), /not a valid URL/);
     });
 
     it('refuses such a location in a pull request', () => {

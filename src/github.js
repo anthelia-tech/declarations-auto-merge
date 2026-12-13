@@ -69,15 +69,33 @@ export async function setStatus(github, sha, { state, description, targetUrl }) 
   await github.post(`/repos/{repository}/statuses/${sha}`, { context: STATUS_CONTEXT, state, description, target_url: targetUrl });
 }
 
-// The merge job dismisses its approval when a merge fails: a dismissed approval of a commit means that merging it already failed
-export function ownApproval(reviews, { login, sha }) {
-  const ownReviews = reviews.filter(({ user, commit_id: commitId }) => user?.login === login && commitId === sha);
+// Starts the body of the approvals of the merging application, so that a job that does not know its name can still find them
+export const REVIEW_MARKER = '<!-- auto-merge -->';
+// A refusal of GitHub may be passing, such as a merge tried while main has just moved: a commit is tried again by later runs, up to this number of times, before it is left to a maintainer
+export const MERGE_ATTEMPTS = 3;
 
-  return { failedBefore: ownReviews.some(({ state }) => state === 'DISMISSED'), approval: ownReviews.find(({ state }) => state === 'APPROVED') };
+// The merge job dismisses its approval when a merge fails: each dismissed approval of a commit is a failed attempt to merge it. With the login of the application, its reviews are found by their author; without, by their marker
+export function ownApproval(reviews, { login, sha }) {
+  const isOwn = ({ user, body }) => (login ? user?.login === login : user?.type === 'Bot' && Boolean(body?.startsWith(REVIEW_MARKER)));
+  const ownReviews = reviews.filter(review => review.commit_id === sha && isOwn(review));
+  const failures = ownReviews.filter(({ state }) => state === 'DISMISSED').length;
+
+  return { failures, failedBefore: failures >= MERGE_ATTEMPTS, approval: ownReviews.find(({ state }) => state === 'APPROVED') };
+}
+
+// GitHub answers 405 or 409 to a merge it cannot do yet, such as one tried while it computes again whether the pull request can be merged after main moved
+export function isPassingRefusal(error) {
+  return [ 405, 409 ].includes(error?.status);
+}
+
+// The names of the tests that must be on a commit, one per line or separated by commas, as the required-checks input gives them
+export function requiredChecksFrom(text = '') {
+  return text.split(/[\n,]/).map(name => name.trim()).filter(Boolean);
 }
 
 // The tests of the collection on a commit: the check runs of its workflows and the statuses of other services, except the one of this workflow. They decide, as they decide the merge of any pull request, whether the declarations can be fetched and read
-export async function checksOf(github, sha) {
+// A required test that is not on the commit yet keeps it pending: without it, any other test that passes, while the required ones wait for the approval of a maintainer, would be taken for a success
+export async function checksOf(github, sha, { required = [] } = {}) {
   const runs = await github.list(`/repos/{repository}/commits/${sha}/check-runs?per_page=100`, data => data.check_runs);
   const { statuses } = await github.get(`/repos/{repository}/commits/${sha}/status?per_page=100`);
   const checks = [
@@ -85,9 +103,10 @@ export async function checksOf(github, sha) {
     ...statuses.filter(({ context }) => context !== STATUS_CONTEXT && !FORMER_STATUS_CONTEXTS.includes(context)).map(status => ({ name: status.context, done: status.state !== 'pending', passed: status.state === 'success', url: status.target_url })),
   ];
   const failing = checks.filter(({ done, passed }) => done && !passed).map(({ name, url }) => ({ name, url }));
+  const missing = required.filter(name => !checks.some(check => check.name === name));
 
   // No check at all is not a success: the workflows of a pull request from a fork may be waiting for the approval of a maintainer
-  const state = failing.length ? 'failure' : !checks.length || checks.some(({ done }) => !done) ? 'pending' : 'success';
+  const state = failing.length ? 'failure' : !checks.length || missing.length || checks.some(({ done }) => !done) ? 'pending' : 'success';
 
-  return { state, failing };
+  return { state, failing, missing };
 }
