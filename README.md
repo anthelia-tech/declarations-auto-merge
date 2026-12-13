@@ -316,6 +316,13 @@ The code follows the ESLint rules of the other repositories of Anthelia, in [`es
 
 [`CONTRIBUTING.md`](CONTRIBUTING.md) describes the rules of commit messages and of the changelog. Each merged pull request that changes the behavior of the workflow publishes a release, listed in [`CHANGELOG.md`](CHANGELOG.md) and on the releases page.
 
+The release workflow needs two settings of this repository:
+
+- **A `release` environment**, under *Settings*, *Environments*, restricted to the `main` branch, which holds the `RELEASE_BOT_GITHUB_TOKEN` secret: the token of the bot, an administrator of this repository, which pushes the release commit and tag to `main` past its protection. A workflow pushed on another branch cannot read it.
+- **An Actions policy that allows `pull_request_target`**, under *Settings*, *Actions*, *Policies*, targeting only `.github/workflows/release.yml`. GitHub blocks this event by default on public repositories, which makes the release fail at startup. The workflow runs only for a merged pull request and checks out `main`, never the code of the pull request.
+
+A release that failed at startup cannot be run again: the next merged pull request publishes it, since the `Unreleased` section stays in the changelog until a release runs.
+
 The history of this repository comes from [OpenTermsArchive/sandbox-declarations](https://github.com/OpenTermsArchive/sandbox-declarations), where the workflow was first written: the pull request numbers in the older commit messages refer to that repository.
 
 ## License
