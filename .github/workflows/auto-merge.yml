@@ -16,6 +16,10 @@ on:
         description: Path, in the collection, of a configuration file that replaces the default one of this repository
         type: string
         default: ''
+      required-checks:
+        description: Names of the tests that must be on a pull request and pass before it is merged, one per line or separated by commas, such as those that the protection of main requires
+        type: string
+        default: ''
     secrets:
       # Kept in the auto-merge environment of the collection: the merge job, which declares that environment, receives its value
       AUTO_MERGE_APP_PRIVATE_KEY:
@@ -67,6 +71,7 @@ jobs:
       - name: Read the tests of the pull requests that the rules accept
         env:
           GITHUB_TOKEN: ${{ github.token }}
+          REQUIRED_CHECKS: ${{ inputs.required-checks }}
         run: node .auto-merge/src/checks.js --decisions decisions.json
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -163,6 +168,7 @@ jobs:
           MERGE_BOT: ${{ steps.app.outputs.app-slug }}[bot]
           LIMIT: ${{ inputs.merge-limit }}
           CONFIG: ${{ inputs.config }}
+          REQUIRED_CHECKS: ${{ inputs.required-checks }}
           AUTO_MERGE_REPOSITORY: ${{ job.workflow_repository }}
           AUTO_MERGE_SHA: ${{ job.workflow_sha }}
         run: node .auto-merge/src/merge.js --decisions decisions.json --limit "$LIMIT" ${CONFIG:+--config "$CONFIG"}

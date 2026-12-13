@@ -29,9 +29,18 @@ function testsOf(decision) {
     return '';
   }
 
-  const { state, failing } = decision.checks;
+  const { state, failing, missing = [] } = decision.checks;
 
-  return state === 'failure' ? `Failed: ${failing.map(({ name, url }) => (url ? `[${name}](${url})` : name)).join(', ')}` : { success: 'Passed', pending: 'Running' }[state];
+  if (state === 'failure') {
+    return `Failed: ${failing.map(({ name, url }) => (url ? `[${name}](${url})` : name)).join(', ')}`;
+  }
+
+  // A required test that never appears may be misspelled in the required-checks input: its name tells
+  if (state === 'pending' && missing.length) {
+    return `Waiting for: ${missing.join(', ')}`;
+  }
+
+  return { success: 'Passed', pending: 'Running' }[state];
 }
 
 // Read in the summary of the run and, for the pull requests within scope, as the description of their status

@@ -6,7 +6,7 @@ import { parseArgs } from 'node:util';
 
 import { mergedComment, setComment } from './comment.js';
 import { createGit, evaluate } from './gate.js';
-import { checksOf, createGitHub, ownApproval } from './github.js';
+import { checksOf, createGitHub, ownApproval, requiredChecksFrom } from './github.js';
 
 const MERGED_LABEL = 'auto-merged';
 
@@ -82,7 +82,7 @@ for (const decision of decisions.filter(({ eligible }) => eligible)) {
     }
 
     // A test may have been run again since the evaluation, on the same commit
-    const { state } = await checksOf(reader, decision.headSha);
+    const { state } = await checksOf(reader, decision.headSha, { required: requiredChecksFrom(process.env.REQUIRED_CHECKS) });
 
     if (state !== 'success') {
       record(decision.number, `Its tests changed since it was evaluated (${state})`);

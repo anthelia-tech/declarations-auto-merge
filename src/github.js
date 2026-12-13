@@ -76,8 +76,14 @@ export function ownApproval(reviews, { login, sha }) {
   return { failedBefore: ownReviews.some(({ state }) => state === 'DISMISSED'), approval: ownReviews.find(({ state }) => state === 'APPROVED') };
 }
 
+// The names of the tests that must be on a commit, one per line or separated by commas, as the required-checks input gives them
+export function requiredChecksFrom(text = '') {
+  return text.split(/[\n,]/).map(name => name.trim()).filter(Boolean);
+}
+
 // The tests of the collection on a commit: the check runs of its workflows and the statuses of other services, except the one of this workflow. They decide, as they decide the merge of any pull request, whether the declarations can be fetched and read
-export async function checksOf(github, sha) {
+// A required test that is not on the commit yet keeps it pending: without it, any other test that passes, while the required ones wait for the approval of a maintainer, would be taken for a success
+export async function checksOf(github, sha, { required = [] } = {}) {
   const runs = await github.list(`/repos/{repository}/commits/${sha}/check-runs?per_page=100`, data => data.check_runs);
   const { statuses } = await github.get(`/repos/{repository}/commits/${sha}/status?per_page=100`);
   const checks = [
@@ -85,9 +91,10 @@ export async function checksOf(github, sha) {
     ...statuses.filter(({ context }) => context !== STATUS_CONTEXT && !FORMER_STATUS_CONTEXTS.includes(context)).map(status => ({ name: status.context, done: status.state !== 'pending', passed: status.state === 'success', url: status.target_url })),
   ];
   const failing = checks.filter(({ done, passed }) => done && !passed).map(({ name, url }) => ({ name, url }));
+  const missing = required.filter(name => !checks.some(check => check.name === name));
 
   // No check at all is not a success: the workflows of a pull request from a fork may be waiting for the approval of a maintainer
-  const state = failing.length ? 'failure' : !checks.length || checks.some(({ done }) => !done) ? 'pending' : 'success';
+  const state = failing.length ? 'failure' : !checks.length || missing.length || checks.some(({ done }) => !done) ? 'pending' : 'success';
 
-  return { state, failing };
+  return { state, failing, missing };
 }

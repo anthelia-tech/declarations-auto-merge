@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { afterEach, describe, it, mock } from 'node:test';
 
-import { checksOf, createGitHub, ownApproval, setStatus, STATUS_CONTEXT } from './github.js';
+import { checksOf, createGitHub, ownApproval, requiredChecksFrom, setStatus, STATUS_CONTEXT } from './github.js';
 
 const github = createGitHub({ token: 'token', repository: 'owner/repository' });
 
@@ -67,13 +67,13 @@ describe('github', () => {
     it('passes when every test is finished and passed, skipped or neutral', async () => {
       const checks = await checksOf(fakeGitHub({ runs: [ run('lint', 'completed', 'success'), run('optional', 'completed', 'skipped'), run('info', 'completed', 'neutral') ], statuses: [status('external', 'success')] }), 'sha');
 
-      assert.deepEqual(checks, { state: 'success', failing: [] });
+      assert.deepEqual(checks, { state: 'success', failing: [], missing: [] });
     });
 
     it('fails when a test fails, and tells which one with the address of its details', async () => {
       const checks = await checksOf(fakeGitHub({ runs: [ run('lint', 'completed', 'success'), run('validate_modified_declarations', 'completed', 'failure') ] }), 'sha');
 
-      assert.deepEqual(checks, { state: 'failure', failing: [{ name: 'validate_modified_declarations', url: 'https://example.com/validate_modified_declarations' }] });
+      assert.deepEqual(checks, { state: 'failure', failing: [{ name: 'validate_modified_declarations', url: 'https://example.com/validate_modified_declarations' }], missing: [] });
     });
 
     it('counts a cancelled or timed out test as failing', async () => {
@@ -95,6 +95,41 @@ describe('github', () => {
       const checks = await checksOf(fakeGitHub({ runs: [run('lint', 'completed', 'success')], statuses: [ status(STATUS_CONTEXT, 'failure'), status('auto-merge', 'failure') ] }), 'sha');
 
       assert.equal(checks.state, 'success');
+    });
+
+    describe('required tests', () => {
+      const required = [ 'validate_schema', 'validate_modified_declarations' ];
+
+      it('passes when every required test is there and passed', async () => {
+        const checks = await checksOf(fakeGitHub({ runs: [ run('validate_schema', 'completed', 'success'), run('validate_modified_declarations', 'completed', 'success') ] }), 'sha', { required });
+
+        assert.deepEqual(checks, { state: 'success', failing: [], missing: [] });
+      });
+
+      // The workflows of a fork wait for the approval of a maintainer, while an application that needs none may already have passed
+      it('waits for a required test that is not on the commit, even when the others pass', async () => {
+        const checks = await checksOf(fakeGitHub({ runs: [ run('validate_schema', 'completed', 'success'), run('other-app', 'completed', 'success') ] }), 'sha', { required });
+
+        assert.deepEqual(checks, { state: 'pending', failing: [], missing: ['validate_modified_declarations'] });
+      });
+
+      it('accepts a required test given as the status of another service', async () => {
+        const checks = await checksOf(fakeGitHub({ runs: [run('validate_schema', 'completed', 'success')], statuses: [status('validate_modified_declarations', 'success')] }), 'sha', { required });
+
+        assert.equal(checks.state, 'success');
+      });
+
+      it('still fails on a failing test, required or not', async () => {
+        const checks = await checksOf(fakeGitHub({ runs: [run('lint', 'completed', 'failure')] }), 'sha', { required });
+
+        assert.equal(checks.state, 'failure');
+      });
+    });
+
+    it('reads the names of the required tests, one per line or separated by commas', () => {
+      assert.deepEqual(requiredChecksFrom('validate_schema, validate_modified_declarations\n\n lint \n'), [ 'validate_schema', 'validate_modified_declarations', 'lint' ]);
+      assert.deepEqual(requiredChecksFrom(''), []);
+      assert.deepEqual(requiredChecksFrom(undefined), []);
     });
   });
 

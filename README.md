@@ -13,7 +13,7 @@ A pull request is merged only when all of these hold:
 - each modified terms declaration gets exactly one new history entry, added last, equal to the previous declaration, with a `validUntil` date in the past and after the previous entries;
 - a new address uses `https`, a public domain name in canonical form, no IP address, port or credentials, and no host where anyone can publish (see [Configuration](#configuration));
 - it is not a draft, targets `main`, has neither the `no auto-merge` label nor the native auto-merge of GitHub enabled, and none of its files changed on `main` since it branched off;
-- all the tests of the collection on the pull request pass, such as `validate_schema` and `validate_modified_declarations`, which fetches and reads the modified documents. A pull request without any test yet, such as one from a fork whose workflows wait for the approval of a maintainer, is not merged.
+- all the tests of the collection on the pull request pass, such as `validate_schema` and `validate_modified_declarations`, which fetches and reads the modified documents, and every test named in the `required-checks` [input](#inputs) is among them. A pull request without any test yet, or without one of the required tests, such as one from a fork whose workflows wait for the approval of a maintainer, is not merged.
 
 For example, the page of the Terms of Service of a service moved its content, and a contributor updates the selector in `declarations/Example.json`:
 
@@ -122,7 +122,7 @@ The examples change `declarations/Example.json` and `declarations/Example.histor
 | a new history entry is not more recent than the existing ones | `"validUntil": "2025-01-01T00:00:00Z"`, while the last entry ends on `2026-03-01T00:00:00Z` | Once updated |
 | **Tests of the collection** | | |
 | its tests do not pass | `validate_modified_declarations` fails: the selector matches nothing on the page | Once its tests pass |
-| its tests are running | `validate_modified_declarations` has not finished, or the workflows of a fork wait for the approval of a maintainer | Once its tests pass |
+| its tests are running | `validate_modified_declarations` has not finished or has not started yet, as when the workflows of a fork wait for the approval of a maintainer | Once its tests pass |
 | **Merge** | | |
 | this run reached its limit of merges | A third pull request can be merged, for a `merge-limit` of 2 | By the next run |
 | it changed since it was evaluated | A commit is pushed, or an earlier merge of the run changed the same file on `main` | By the next run |
@@ -145,7 +145,7 @@ The scripts are always checked out at the commit of the workflow that runs (`job
 
 The workflow relies on the settings below, without which it could merge what a maintainer should review. Replace `ORGANIZATION` and `COLLECTION` with the names of the organization and of the collection on GitHub. On a private repository, branch protection and environments require a paid GitHub plan.
 
-A collection chooses when the workflow runs, through the `schedule` of its own workflow, and sets its [inputs](#inputs): the App, the number of merges per run and a [configuration](#configuration) file, which lists the hosts where anyone can publish and sets the limits. Everything else is fixed: the rules of [What is merged](#what-is-merged), the `main` branch, the `auto-merge` environment and its `AUTO_MERGE_APP_PRIVATE_KEY` secret, the `no auto-merge` and `auto-merged` labels, the `automatic merge` status and the squash merge. A collection whose default branch is not `main` cannot use the workflow.
+A collection chooses when the workflow runs, through the `schedule` of its own workflow, and sets its [inputs](#inputs): the App, the tests a pull request needs, the number of merges per run and a [configuration](#configuration) file, which lists the hosts where anyone can publish and sets the limits. Everything else is fixed: the rules of [What is merged](#what-is-merged), the `main` branch, the `auto-merge` environment and its `AUTO_MERGE_APP_PRIVATE_KEY` secret, the `no auto-merge` and `auto-merged` labels, the `automatic merge` status and the squash merge. A collection whose default branch is not `main` cannot use the workflow.
 
 ### Create the App
 
@@ -176,7 +176,7 @@ Follow these steps in order:
    ```
 
    The key only exists in that environment, which only a run on `main` can use. Once it is stored in every collection, delete the `.pem` file.
-2. **Protect `main`.** Require one approving review from a code owner, dismiss stale approvals when new commits are pushed, and require the tests of the collection, such as `validate_schema` and `validate_modified_declarations`.
+2. **Protect `main`.** Require one approving review from a code owner, dismiss stale approvals when new commits are pushed, and require the tests of the collection, such as `validate_schema` and `validate_modified_declarations`. Give the same names in the `required-checks` input of the workflow, below.
 3. **Own everything but the declarations** in `.github/CODEOWNERS`, so that the approval of the App is enough for those files only. Filters are code and stay owned:
 
    ```
@@ -219,17 +219,21 @@ Follow these steps in order:
        uses: anthelia-tech/declarations-auto-merge/.github/workflows/auto-merge.yml@<full commit SHA> # vX.Y.Z
        with:
          app-client-id: ${{ vars.AUTO_MERGE_APP_CLIENT_ID }}
+         required-checks: |
+           validate_schema
+           validate_modified_declarations
        secrets:
          AUTO_MERGE_APP_PRIVATE_KEY: ${{ secrets.AUTO_MERGE_APP_PRIVATE_KEY }}
    ```
 
-   The `cron` sets how often the workflow runs: every hour here, which the delays given in this README and in the comments, such as "within the hour", assume. The caller has to pass the secret, as above: a secret that is not passed is an empty string, which the merge job refuses.
+   The `cron` sets how often the workflow runs: every hour here, which the delays given in this README and in the comments, such as "within the hour", assume. The caller has to pass the secret, as above: a secret that is not passed is an empty string, which the merge job refuses. `required-checks` names the jobs of the tests of the collection as GitHub shows them on a pull request, such as `validate_schema`, or `test / validate_schema` for a job of a workflow that another one calls.
 
 ### Inputs
 
 | Input | Default | Description |
 |---|---|---|
 | `app-client-id` | none | Client ID of the App. Without it, nothing is merged: pull requests are only evaluated and commented. |
+| `required-checks` | none | Names of the tests that must be on a pull request and pass before it is merged, one per line or separated by commas, such as those the protection of `main` requires. Without it, any test that passes counts, and only the protection of `main` stops a pull request whose required tests have not run yet: the run then warns. |
 | `merge-limit` | `2` | Maximum number of pull requests merged in one run. |
 | `config` | `src/config.json` of this repository | Path, in the collection, of a file that replaces the default configuration: see [Configuration](#configuration). |
 
