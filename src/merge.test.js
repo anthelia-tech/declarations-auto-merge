@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
 import { MERGE_ATTEMPTS, REVIEW_MARKER } from './github.js';
-import { MERGE_TRIES, MERGED_LABEL, mergeAll, summaryOf } from './merge.js';
+import { isAbout, MERGE_TRIES, MERGED_LABEL, mergeAll, summaryOf } from './merge.js';
 
 const LOGIN = 'app[bot]';
 const files = [{ path: 'declarations/Forbes.json', sha: 'blob' }];
@@ -252,6 +252,21 @@ describe('merge', () => {
       await run([decision(1)], repository);
 
       assert.deepEqual(repository.state.closed, [7]);
+    });
+
+    // The description of the pull request, which nobody reviewed, could otherwise close any issue of the collection
+    it('leaves open an issue whose title names none of the services of the pull request', async () => {
+      const repository = fakeRepository({ closingIssues: [ { number: 7, state: 'OPEN', title: 'Fix Forbes - Privacy Policy', repository: { nameWithOwner: 'owner/collection' } }, { number: 10, state: 'OPEN', title: 'Track the Terms of Service of Example', repository: { nameWithOwner: 'owner/collection' } } ] });
+
+      await run([decision(1)], repository);
+
+      assert.deepEqual(repository.state.closed, [7]);
+    });
+
+    it('recognizes a service by its name as well as by its identifier', () => {
+      assert.equal(isAbout({ title: 'Fix Forbes Media - Imprint' }, [{ id: 'Forbes_Media', name: 'Forbes Media' }]), true);
+      assert.equal(isAbout({ title: 'Fix Forbes_Media - Imprint' }, [{ id: 'Forbes_Media', name: 'Forbes Media' }]), true);
+      assert.equal(isAbout({ title: 'Fix Example - Imprint' }, [{ id: 'Forbes_Media', name: 'Forbes Media' }]), false);
     });
   });
 

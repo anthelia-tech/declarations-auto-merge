@@ -15,19 +15,32 @@ const MERGE_PAUSE = 10_000;
 
 const sleep = milliseconds => new Promise(resolve => { setTimeout(resolve, milliseconds); });
 
+// Whether an issue is about one of the services of the pull request: its title names it, as in the issues that the tracking opens when it fails, such as "Fix Forbes - Privacy Policy"
+export function isAbout(issue, services) {
+  return services.some(({ id, name }) => [ id, name ].some(word => word && issue.title?.includes(word)));
+}
+
 // GitHub closes the issues a pull request fixes on behalf of whoever merges it, and the merging application has no right on issues: it is done here instead
-async function closeLinkedIssues(reader, pullRequestNumber, { repository, log }) {
+// The list comes from the description of the pull request, which nobody reviewed: only the issues about the services it changes are closed, the others are left to a maintainer
+async function closeLinkedIssues(reader, { number: pullRequestNumber, services }, { repository, log }) {
   const [ owner, name ] = repository.split('/');
   const { data } = await reader.post('https://api.github.com/graphql', {
-    query: 'query($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) { pullRequest(number: $number) { closingIssuesReferences(first: 50) { nodes { number state repository { nameWithOwner } } } } } }',
+    query: 'query($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) { pullRequest(number: $number) { closingIssuesReferences(first: 50) { nodes { number state title repository { nameWithOwner } } } } } }',
     variables: { owner, name, number: pullRequestNumber },
   });
 
   for (const issue of data.repository.pullRequest.closingIssuesReferences.nodes) {
-    if (issue.state === 'OPEN' && issue.repository.nameWithOwner === repository) {
-      await reader.patch(`/repos/{repository}/issues/${issue.number}`, { state: 'closed', state_reason: 'completed' });
-      log(`#${pullRequestNumber}: closed issue #${issue.number}`);
+    if (issue.state !== 'OPEN' || issue.repository.nameWithOwner !== repository) {
+      continue;
     }
+
+    if (!isAbout(issue, services)) {
+      log(`#${pullRequestNumber}: issue #${issue.number} left open, its title names none of the services of the pull request`);
+      continue;
+    }
+
+    await reader.patch(`/repos/{repository}/issues/${issue.number}`, { state: 'closed', state_reason: 'completed' });
+    log(`#${pullRequestNumber}: closed issue #${issue.number}`);
   }
 }
 
@@ -154,7 +167,7 @@ export async function mergeAll(decisions, { reader, merger, reevaluate, required
     record(decision.number, 'Merged');
     await setComment(reader, decision.number, () => mergedComment(decision, { runUrl, criteriaUrl })).catch(error => log(`#${decision.number}: comment not set (${error.message})`));
     await merger.post(`/repos/{repository}/issues/${decision.number}/labels`, { labels: [MERGED_LABEL] }).catch(error => log(`#${decision.number}: label not set (${error.message})`));
-    await closeLinkedIssues(reader, decision.number, { repository, log }).catch(error => log(`#${decision.number}: linked issues not closed (${error.message})`));
+    await closeLinkedIssues(reader, decision, { repository, log }).catch(error => log(`#${decision.number}: linked issues not closed (${error.message})`));
   }
 
   return { merged, outcomes, complete };

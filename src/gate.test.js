@@ -106,7 +106,7 @@ describe('gate', () => {
 
       assert.equal(decision.eligible, true, decision.reason);
       assert.equal(decision.withinScope, true);
-      assert.deepEqual(decision.services, [{ id: 'Service', types: ['Terms of Service'] }]);
+      assert.deepEqual(decision.services, [{ id: 'Service', name: 'Service', types: ['Terms of Service'] }]);
       assert.deepEqual(decision.files.map(file => file.path), [ 'declarations/Service.json', 'declarations/Service.history.json' ]);
     });
 

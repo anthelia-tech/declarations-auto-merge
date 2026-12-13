@@ -540,7 +540,7 @@ export function evaluate({ pullRequest, git, config, mainRef = 'refs/remotes/ori
       modifiedLocations.forEach(location => checkLocation(location, { sharedHosts: config.sharedHosts, limits }));
       checkHistory({ mainHistory, headHistory, mainDeclaration, modifiedTypes, now });
 
-      result.services.push({ id: serviceId, types: modifiedTypes });
+      result.services.push({ id: serviceId, name: typeof headDeclaration.name === 'string' ? headDeclaration.name : serviceId, types: modifiedTypes });
       result.files.push({ path: declaration.path, sha: declaration.newSha }, { path: history.path, sha: history.newSha });
     }
 
