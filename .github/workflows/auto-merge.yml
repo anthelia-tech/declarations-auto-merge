@@ -121,7 +121,7 @@ jobs:
     permissions:
       contents: read
       checks: read # the tests of each pull request, read again just before merging it
-      statuses: read
+      statuses: write # to say on the pull request that its merge failed
       pull-requests: write # to say on the pull request that it was merged, and why
       issues: write # to close the issues that a merged pull request fixes
     steps:

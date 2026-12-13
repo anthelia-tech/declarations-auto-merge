@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import { parseArgs } from 'node:util';
 
-import { commentFor, nextStepOf, reasonOf, setComment } from './comment.js';
+import { commentFor, MERGE_REFUSED, mergeGivenUp, nextStepOf, reasonOf, setComment } from './comment.js';
 import { createGitHub, setStatus } from './github.js';
 
 const DESCRIPTION_LIMIT = 140;
@@ -49,6 +49,10 @@ function outcomeOf(decision) {
     return `Not merged automatically: ${decision.reason}`;
   }
 
+  if (mergeGivenUp(decision)) {
+    return `Not merged automatically: ${MERGE_REFUSED}`;
+  }
+
   return {
     success: 'Can be merged automatically',
     pending: 'Can be merged automatically, once its tests pass',
@@ -62,7 +66,7 @@ function count(number, noun) {
 
 // A run looks at every open pull request, which its summary says first, since the number in its title is the one of the run
 function introductionOf(decisions) {
-  const mergeable = decisions.filter(decision => decision.eligible && decision.checks.state === 'success').length;
+  const mergeable = decisions.filter(decision => decision.eligible && decision.checks.state === 'success' && !mergeGivenUp(decision)).length;
   const others = decisions.length - mergeable;
   const looked = `This run looked at the ${count(decisions.length, 'open pull request')}`;
   const merges = 'The merge job, below, tells which ones were merged.';
@@ -101,7 +105,7 @@ for (const decision of decisions) {
 
   try {
     await setStatus(github, decision.headSha, {
-      state: decision.eligible ? STATES[decision.checks.state] : 'failure',
+      state: decision.eligible && !mergeGivenUp(decision) ? STATES[decision.checks.state] : 'failure',
       description: outcome.slice(0, DESCRIPTION_LIMIT),
       // A failing test leads to its log, where the reason is
       targetUrl: decision.checks?.failing[0]?.url ?? runUrl,

@@ -1,5 +1,13 @@
+import { MERGE_ATTEMPTS } from './github.js';
+
 export const COMMENT_MARKER = '<!-- auto-merge -->';
 export const COMMENT_AUTHOR = 'github-actions[bot]';
+export const MERGE_REFUSED = `GitHub refused to merge it ${MERGE_ATTEMPTS} times`;
+
+// A pull request whose tests pass, but whose merge GitHub refused at each attempt: the workflow stops trying until a new commit, and a maintainer takes over
+export function mergeGivenUp(decision) {
+  return Boolean(decision.eligible && decision.checks?.state === 'success' && (decision.mergeFailures ?? 0) >= MERGE_ATTEMPTS);
+}
 
 // Refusals that no change to the pull request can lift: the pull request is outside what merges on its own
 const LEFT_TO_A_MAINTAINER = [
@@ -23,6 +31,10 @@ const NOT_COMMENTED = [
 
 // What happens next to a pull request, in the words of the summary of a run
 export function nextStepOf(decision) {
+  if (mergeGivenUp(decision)) {
+    return 'A maintainer reviews it';
+  }
+
   if (decision.eligible) {
     return { success: 'Merged by this run, unless it reaches its limit', pending: 'Merged once its tests pass', failure: 'Its author fixes its tests' }[decision.checks.state];
   }
@@ -96,6 +108,13 @@ export function commentFor(decision, { criteriaUrl }) {
     return body(
       `${THANKS} It cannot be merged automatically yet, because ${reasonOf(decision)}.`,
       `Once you update the pull request, it will be checked again within the hour. If the change cannot be made this way, ${MAINTAINER_REVIEW}.`,
+    );
+  }
+
+  if (mergeGivenUp(decision)) {
+    return body(
+      `${THANKS} It meets ${criteriaOf(criteriaUrl)} and its tests pass, but ${MERGE_REFUSED}: the summaries of the runs of the automatic merge tell why.`,
+      `${MAINTAINER_REVIEW[0].toUpperCase()}${MAINTAINER_REVIEW.slice(1)}. A new commit on the pull request lets it be tried again.`,
     );
   }
 

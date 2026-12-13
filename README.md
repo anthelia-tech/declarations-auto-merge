@@ -52,7 +52,7 @@ At its next run, the workflow comments on the pull request:
 
 A pull request that is not merged automatically stays open: the workflow never closes one, and maintainers review and merge it like any other, as the collection decides.
 
-The workflow checks the reasons below in this order, and gives only the first one met. The comment on the pull request and the summary of the run quote it as written here, with "it" in place of "the pull request". When its tests do not pass, the comment names the failing ones. The reasons of the last part, met just before merging, only appear in the summary of the merge job.
+The workflow checks the reasons below in this order, and gives only the first one met. The comment on the pull request and the summary of the run quote it as written here, with "it" in place of "the pull request". When its tests do not pass, the comment names the failing ones. The reasons of the last part, met just before merging, only appear in the summary of the merge job, except the last one, which the comment and the status also give.
 
 The last column tells whether the workflow can still merge the pull request:
 
@@ -128,8 +128,8 @@ The examples change `declarations/Example.json` and `declarations/Example.histor
 | it changed since it was evaluated | A commit is pushed, or an earlier merge of the run changed the same file on `main` | By the next run |
 | its tests changed since it was evaluated | A test is run again and fails between the evaluation and the merge | By the next run |
 | it could not be checked again | The GitHub API does not answer just before the merge | By the next run |
-| GitHub refused the merge | The protection of `main` requires a test that is missing on the pull request | Once a new commit is pushed |
-| merging this commit already failed | GitHub refused the merge of this commit in an earlier run | Once a new commit is pushed |
+| GitHub refused the merge, attempt 1 of 3 | An earlier merge of the run moved `main` and GitHub has not yet computed again whether the pull request can be merged, or the protection of `main` requires a test that is missing on the pull request | By the next run, which tries again |
+| GitHub refused to merge it 3 times | GitHub refused the merge of this commit at three runs | Once a new commit is pushed |
 
 ## How it works
 
@@ -137,7 +137,7 @@ The workflow runs three jobs:
 
 1. **evaluate** reads every open pull request from Git objects, without checking it out or running any of its code, applies the rules of `src/gate.js`, and reads the tests of the collection on the pull requests that the rules accept. It does not validate the declarations itself: the tests of the collection already do, on each pull request, and decide its merge anyway through the protection of `main`;
 2. **report** writes a single comment on each pull request it evaluates, edited in place on later runs, that tells where it stands: why it is not merged, or that it will be. On the pull requests whose state and files the rules accept, unless they change more than how documents are extracted, it also sets an `automatic merge` status, whose *Details* link leads to the failing test if any;
-3. **merge** evaluates each pull request and reads its tests again just before merging it, then approves it and squash-merges it as a GitHub App, with a title and a message written by the workflow. It closes the issues the pull request fixes, labels it `auto-merged`, and replaces its comment with one that says it was merged because it meets the criteria above, without a review by a person, which remains welcome.
+3. **merge** evaluates each pull request and reads its tests again just before merging it, then approves it and squash-merges it as a GitHub App, with a title and a message written by the workflow. A merge that GitHub cannot do yet is tried again a few seconds later; a refused merge dismisses the approval, and a commit is tried at most three runs in a row before the comment and the status of the pull request leave it to a maintainer. It closes the issues the pull request fixes, labels it `auto-merged`, and replaces its comment with one that says it was merged because it meets the criteria above, without a review by a person, which remains welcome.
 
 The scripts are always checked out at the commit of the workflow that runs (`job.workflow_sha`), so pinning the workflow pins the rules as well.
 

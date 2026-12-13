@@ -4,11 +4,14 @@ import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 
-import { mergedComment, setComment } from './comment.js';
+import { commentFor, MERGE_REFUSED, mergedComment, mergeGivenUp, setComment } from './comment.js';
 import { createGit, evaluate } from './gate.js';
-import { checksOf, createGitHub, ownApproval, requiredChecksFrom } from './github.js';
+import { checksOf, createGitHub, isPassingRefusal, MERGE_ATTEMPTS, ownApproval, requiredChecksFrom, REVIEW_MARKER, setStatus } from './github.js';
 
 const MERGED_LABEL = 'auto-merged';
+// Within a run, a merge that GitHub cannot do yet is tried again after a pause, before it counts as one failed attempt
+const MERGE_TRIES = 3;
+const MERGE_PAUSE = 10_000;
 
 const { values: options } = parseArgs({
   options: {
@@ -37,6 +40,23 @@ function record(number, outcome, { known = false } = {}) {
   outcomes.push({ number, outcome, known });
 }
 
+const pause = milliseconds => new Promise(resolve => { setTimeout(resolve, milliseconds); });
+
+async function mergePullRequest(number, body) {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await merger.put(`/repos/{repository}/pulls/${number}/merge`, body);
+    } catch (error) {
+      if (!isPassingRefusal(error) || attempt >= MERGE_TRIES) {
+        throw error;
+      }
+
+      console.log(`#${number}: merge not possible yet (${error.message}), tried again`);
+      await pause(attempt * MERGE_PAUSE);
+    }
+  }
+}
+
 const pullRequestLink = number => `[#${number}](${process.env.GITHUB_SERVER_URL}/${process.env.GITHUB_REPOSITORY}/pull/${number})`;
 
 // GitHub closes the issues a pull request fixes on behalf of whoever merges it, and the merging application has no right on issues: it is done here instead
@@ -56,6 +76,11 @@ async function closeLinkedIssues(pullRequestNumber) {
 }
 
 for (const decision of decisions.filter(({ eligible }) => eligible)) {
+  if (mergeGivenUp(decision)) {
+    record(decision.number, `Not merged: ${MERGE_REFUSED}, a maintainer reviews it`, { known: true });
+    continue;
+  }
+
   if (decision.checks.state !== 'success') {
     record(decision.number, decision.checks.state === 'pending' ? 'Not merged yet: its tests are running, a later run merges it once they pass' : 'Not merged: its tests do not pass', { known: true });
     continue;
@@ -68,6 +93,7 @@ for (const decision of decisions.filter(({ eligible }) => eligible)) {
 
   // Earlier merges of this run moved main, and the pull request may have changed since it was evaluated: nothing decided before this point is taken for granted
   let review;
+  let failures;
 
   try {
     const pullRequest = await reader.get(`/repos/{repository}/pulls/${decision.number}`);
@@ -89,14 +115,15 @@ for (const decision of decisions.filter(({ eligible }) => eligible)) {
       continue;
     }
 
-    const { failedBefore, approval } = ownApproval(await reader.list(`/repos/{repository}/pulls/${decision.number}/reviews?per_page=100`), { login: process.env.MERGE_BOT, sha: decision.headSha });
+    const own = ownApproval(await reader.list(`/repos/{repository}/pulls/${decision.number}/reviews?per_page=100`), { login: process.env.MERGE_BOT, sha: decision.headSha });
 
-    if (failedBefore) {
-      record(decision.number, 'Merging this commit already failed, a maintainer reviews it');
+    if (own.failedBefore) {
+      record(decision.number, `Not merged: ${MERGE_REFUSED}, a maintainer reviews it`);
       continue;
     }
 
-    review = approval;
+    review = own.approval;
+    ({ failures } = own);
   } catch (error) {
     record(decision.number, `It could not be checked again (${error.message})`);
     process.exitCode = 1;
@@ -113,9 +140,9 @@ for (const decision of decisions.filter(({ eligible }) => eligible)) {
   }
 
   try {
-    review ??= await merger.post(`/repos/{repository}/pulls/${decision.number}/reviews`, { commit_id: decision.headSha, event: 'APPROVE' });
+    review ??= await merger.post(`/repos/{repository}/pulls/${decision.number}/reviews`, { commit_id: decision.headSha, event: 'APPROVE', body: `${REVIEW_MARKER}\nApproved automatically: it meets the criteria for an automatic merge and its tests pass.` });
     // The title and the message are written here because those of the pull request are free text: "[skip ci]" in them would keep the merge from being deployed
-    await merger.put(`/repos/{repository}/pulls/${decision.number}/merge`, { sha: decision.headSha, merge_method: 'squash', commit_title: title, commit_message: message });
+    await mergePullRequest(decision.number, { sha: decision.headSha, merge_method: 'squash', commit_title: title, commit_message: message });
   } catch (error) {
     // An error does not prove that nothing happened: a merge whose answer was lost must not be reported as refused, nor leave an approval behind when it did fail
     const { merged: mergedAnyway } = await reader.get(`/repos/{repository}/pulls/${decision.number}`).catch(() => ({}));
@@ -125,7 +152,19 @@ for (const decision of decisions.filter(({ eligible }) => eligible)) {
         await merger.put(`/repos/{repository}/pulls/${decision.number}/reviews/${review.id}/dismissals`, { message: 'The automatic merge failed.', event: 'DISMISS' }).catch(dismissalError => console.log(`#${decision.number}: approval not dismissed (${dismissalError.message})`));
       }
 
-      record(decision.number, `GitHub refused the merge (${error.message})`);
+      failures++;
+
+      if (failures < MERGE_ATTEMPTS) {
+        record(decision.number, `GitHub refused the merge, attempt ${failures} of ${MERGE_ATTEMPTS}, the next run tries again (${error.message})`);
+        continue;
+      }
+
+      record(decision.number, `GitHub refused the merge, attempt ${failures} of ${MERGE_ATTEMPTS}, a maintainer reviews it (${error.message})`);
+      // The report of this run already told that the pull request would be merged: it is told now that it will not
+      const givenUp = { ...decision, mergeFailures: failures };
+
+      await setComment(reader, decision.number, () => commentFor(givenUp, { criteriaUrl })).catch(commentError => console.log(`#${decision.number}: comment not set (${commentError.message})`));
+      await setStatus(reader, decision.headSha, { state: 'failure', description: `Not merged automatically: ${MERGE_REFUSED}`, targetUrl: runUrl }).catch(statusError => console.log(`#${decision.number}: status not set (${statusError.message})`));
       continue;
     }
   }

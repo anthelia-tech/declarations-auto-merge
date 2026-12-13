@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { afterEach, describe, it, mock } from 'node:test';
 
-import { checksOf, createGitHub, ownApproval, requiredChecksFrom, setStatus, STATUS_CONTEXT } from './github.js';
+import { checksOf, createGitHub, isPassingRefusal, MERGE_ATTEMPTS, ownApproval, requiredChecksFrom, REVIEW_MARKER, setStatus, STATUS_CONTEXT } from './github.js';
 
 const github = createGitHub({ token: 'token', repository: 'owner/repository' });
 
@@ -135,22 +135,55 @@ describe('github', () => {
 
   describe('approvals of the merging application', () => {
     const own = { login: 'anthelia-declarations-auto-merge[bot]', sha: 'head' };
-    const review = (state, { login = own.login, sha = own.sha } = {}) => ({ id: state, state, user: { login }, commit_id: sha });
+    const review = (state, { login = own.login, sha = own.sha, type = 'Bot', body = `${REVIEW_MARKER}\nApproved automatically` } = {}) => ({ id: state, state, user: { login, type }, commit_id: sha, body });
+    const dismissed = count => Array.from({ length: count }, () => review('DISMISSED'));
 
     it('finds no approval on a commit never approved', () => {
-      assert.deepEqual(ownApproval([], own), { failedBefore: false, approval: undefined });
+      assert.deepEqual(ownApproval([], own), { failures: 0, failedBefore: false, approval: undefined });
     });
 
     it('reuses an approval that is still there, so as not to approve twice', () => {
-      assert.deepEqual(ownApproval([review('APPROVED')], own), { failedBefore: false, approval: review('APPROVED') });
+      assert.deepEqual(ownApproval([review('APPROVED')], own), { failures: 0, failedBefore: false, approval: review('APPROVED') });
     });
 
-    it('tells that merging the commit already failed when its approval was dismissed', () => {
-      assert.equal(ownApproval([review('DISMISSED')], own).failedBefore, true);
+    // A refusal may be passing, such as a merge tried just after another one moved main
+    it('tries again a commit whose merge failed fewer times than the attempts allowed', () => {
+      assert.deepEqual(ownApproval(dismissed(MERGE_ATTEMPTS - 1), own), { failures: MERGE_ATTEMPTS - 1, failedBefore: false, approval: undefined });
+    });
+
+    it('gives up on a commit whose merge failed at every attempt', () => {
+      assert.equal(ownApproval(dismissed(MERGE_ATTEMPTS), own).failedBefore, true);
     });
 
     it('ignores the reviews of others and those of other commits', () => {
-      assert.deepEqual(ownApproval([ review('DISMISSED', { login: 'maintainer' }), review('DISMISSED', { sha: 'previous' }) ], own), { failedBefore: false, approval: undefined });
+      assert.equal(ownApproval([ ...dismissed(MERGE_ATTEMPTS).map(item => ({ ...item, user: { login: 'maintainer', type: 'User' } })), ...dismissed(MERGE_ATTEMPTS).map(item => ({ ...item, commit_id: 'previous' })) ], own).failures, 0);
+    });
+
+    // The evaluation does not know the name of the application, which only the merge job gets with its key
+    describe('without the login of the application', () => {
+      it('counts the dismissed approvals of a bot that start with the marker', () => {
+        assert.equal(ownApproval(dismissed(2), { sha: own.sha }).failures, 2);
+      });
+
+      it('ignores the same marker in the review of a person', () => {
+        assert.equal(ownApproval([review('DISMISSED', { login: 'someone', type: 'User' })], { sha: own.sha }).failures, 0);
+      });
+
+      it('ignores the reviews of another bot without the marker', () => {
+        assert.equal(ownApproval([review('DISMISSED', { login: 'other[bot]', body: '' })], { sha: own.sha }).failures, 0);
+      });
+    });
+  });
+
+  describe('refusals of a merge', () => {
+    it('takes a refusal of a merge that GitHub cannot do yet for a passing one', () => {
+      assert.equal(isPassingRefusal(Object.assign(new Error('Base branch was modified'), { status: 405 })), true);
+      assert.equal(isPassingRefusal(Object.assign(new Error('Head branch was modified'), { status: 409 })), true);
+    });
+
+    it('takes any other error for a lasting one', () => {
+      assert.equal(isPassingRefusal(Object.assign(new Error('Forbidden'), { status: 403 })), false);
+      assert.equal(isPassingRefusal(new Error('network')), false);
     });
   });
 });

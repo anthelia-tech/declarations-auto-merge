@@ -69,11 +69,23 @@ export async function setStatus(github, sha, { state, description, targetUrl }) 
   await github.post(`/repos/{repository}/statuses/${sha}`, { context: STATUS_CONTEXT, state, description, target_url: targetUrl });
 }
 
-// The merge job dismisses its approval when a merge fails: a dismissed approval of a commit means that merging it already failed
-export function ownApproval(reviews, { login, sha }) {
-  const ownReviews = reviews.filter(({ user, commit_id: commitId }) => user?.login === login && commitId === sha);
+// Starts the body of the approvals of the merging application, so that a job that does not know its name can still find them
+export const REVIEW_MARKER = '<!-- auto-merge -->';
+// A refusal of GitHub may be passing, such as a merge tried while main has just moved: a commit is tried again by later runs, up to this number of times, before it is left to a maintainer
+export const MERGE_ATTEMPTS = 3;
 
-  return { failedBefore: ownReviews.some(({ state }) => state === 'DISMISSED'), approval: ownReviews.find(({ state }) => state === 'APPROVED') };
+// The merge job dismisses its approval when a merge fails: each dismissed approval of a commit is a failed attempt to merge it. With the login of the application, its reviews are found by their author; without, by their marker
+export function ownApproval(reviews, { login, sha }) {
+  const isOwn = ({ user, body }) => (login ? user?.login === login : user?.type === 'Bot' && Boolean(body?.startsWith(REVIEW_MARKER)));
+  const ownReviews = reviews.filter(review => review.commit_id === sha && isOwn(review));
+  const failures = ownReviews.filter(({ state }) => state === 'DISMISSED').length;
+
+  return { failures, failedBefore: failures >= MERGE_ATTEMPTS, approval: ownReviews.find(({ state }) => state === 'APPROVED') };
+}
+
+// GitHub answers 405 or 409 to a merge it cannot do yet, such as one tried while it computes again whether the pull request can be merged after main moved
+export function isPassingRefusal(error) {
+  return [ 405, 409 ].includes(error?.status);
 }
 
 // The names of the tests that must be on a commit, one per line or separated by commas, as the required-checks input gives them
