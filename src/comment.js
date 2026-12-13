@@ -30,8 +30,8 @@ const NOT_COMMENTED = [
 ];
 
 // What happens next to a pull request, in the words of the summary of a run
-export function nextStepOf(decision) {
-  if (mergeGivenUp(decision)) {
+export function nextStepOf(decision, { mergesEnabled = true } = {}) {
+  if (mergeGivenUp(decision) || (decision.eligible && !mergesEnabled)) {
     return 'A maintainer reviews it';
   }
 
@@ -92,7 +92,7 @@ export function mergedComment(decision, { runUrl, criteriaUrl }) {
 }
 
 // Returns the body of the comment, or null to leave the pull request as it is. Every pull request that is evaluated is told where it stands, including the one that will be merged
-export function commentFor(decision, { criteriaUrl }) {
+export function commentFor(decision, { criteriaUrl, mergesEnabled = true }) {
   if (!decision.eligible) {
     if (NOT_COMMENTED.some(pattern => pattern.test(decision.reason))) {
       return null;
@@ -120,6 +120,11 @@ export function commentFor(decision, { criteriaUrl }) {
 
   const documents = documentsOf(decision);
   const meets = `${THANKS} It can be merged automatically, as it meets ${criteriaOf(criteriaUrl)}: it only adjusts how we extract ${documents.names}, ${documents.tracked}.`;
+
+  // Without the App, the merge job does not run: the comment must not promise a merge that nothing will do
+  if (!mergesEnabled) {
+    return body(`${meets} Automatic merges are off in this collection, though: ${MAINTAINER_REVIEW}.`);
+  }
 
   if (decision.checks.state === 'pending') {
     return body(`${meets} It will be merged once its tests pass.`);

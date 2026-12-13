@@ -108,6 +108,8 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           AUTO_MERGE_REPOSITORY: ${{ job.workflow_repository }}
           AUTO_MERGE_SHA: ${{ job.workflow_sha }}
+          # Without the App, the merge job does not run: the comments must not promise a merge
+          MERGES_ENABLED: ${{ inputs.app-client-id != '' }}
         run: node .auto-merge/src/report.js --decisions decisions.json
 
   merge:

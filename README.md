@@ -232,7 +232,7 @@ Follow these steps in order:
 
 | Input | Default | Description |
 |---|---|---|
-| `app-client-id` | none | Client ID of the App. Without it, nothing is merged: pull requests are only evaluated and commented. |
+| `app-client-id` | none | Client ID of the App. Without it, nothing is merged: pull requests are only evaluated and commented, and the comments say that automatic merges are off and that a maintainer reviews them. |
 | `required-checks` | none | Names of the tests that must be on a pull request and pass before it is merged, one per line or separated by commas, such as those the protection of `main` requires. Without it, any test that passes counts, and only the protection of `main` stops a pull request whose required tests have not run yet: the run then warns. |
 | `merge-limit` | `2` | Maximum number of pull requests merged in one run. |
 | `config` | `src/config.json` of this repository | Path, in the collection, of a file that adds to the default configuration: see [Configuration](#configuration). |
