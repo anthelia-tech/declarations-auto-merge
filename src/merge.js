@@ -1,11 +1,10 @@
 #!/usr/bin/env node
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
-import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 
 import { commentFor, MERGE_REFUSED, mergedComment, mergeGivenUp, setComment } from './comment.js';
-import { createGit, evaluate } from './gate.js';
+import { createGit, evaluate, loadConfig } from './gate.js';
 import { checksOf, createGitHub, isPassingRefusal, MERGE_ATTEMPTS, ownApproval, requiredChecksFrom, REVIEW_MARKER, setStatus } from './github.js';
 
 const MERGED_LABEL = 'auto-merged';
@@ -16,13 +15,13 @@ const MERGE_PAUSE = 10_000;
 const { values: options } = parseArgs({
   options: {
     decisions: { type: 'string' },
-    config: { type: 'string', default: fileURLToPath(new URL('./config.json', import.meta.url)) },
+    config: { type: 'string' },
     limit: { type: 'string', default: '2' },
     'dry-run': { type: 'boolean', default: false },
   },
 });
 
-const config = JSON.parse(fs.readFileSync(options.config));
+const config = loadConfig(options.config);
 const { decisions } = JSON.parse(fs.readFileSync(options.decisions));
 const limit = Number.parseInt(options.limit, 10) || 0;
 const reader = createGitHub({ token: process.env.GITHUB_TOKEN, repository: process.env.GITHUB_REPOSITORY });

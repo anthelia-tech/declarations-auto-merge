@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
 
-import { checkLocation, classify, createGit, evaluate, parseStrictJSON, Refusal } from './gate.js';
+import { checkLocation, classify, createGit, evaluate, mergeConfig, parseStrictJSON, Refusal } from './gate.js';
 
 const NOW = new Date('2026-11-18T00:00:00Z');
 const CONFIG = { sharedHosts: ['shared.example'], limits: {} };
@@ -378,11 +378,37 @@ describe('gate', () => {
       const config = JSON.parse(fs.readFileSync(new URL('./config.json', import.meta.url)));
 
       // Hosts that declarations of this collection track, where anyone can publish a page
-      for (const location of [ 'https://gist.github.com/someone/1234', 'https://substack.com/home/post/p-1234' ]) {
+      for (const location of [
+        'https://gist.github.com/someone/1234',
+        'https://substack.com/home/post/p-1234',
+        'https://www.iubenda.com/privacy-policy/1234',
+        'https://intercom.help/someone/en/articles/1234',
+        'https://storage.googleapis.com/someone/terms.html',
+        'https://someone.s3.amazonaws.com/terms.html',
+        'https://www.facebook.com/someone/posts/1234',
+        'https://web.archive.org/web/2026/https://someone.example/terms',
+      ]) {
         it(`refuses ${location}`, () => {
           assert.throws(() => checkLocation(location, config), error => error instanceof Refusal && /anyone can publish/.test(error.message));
         });
       }
+    });
+
+    describe('configuration of a collection', () => {
+      const defaults = { sharedHosts: [ 'github.com', 'gitlab.com' ], limits: {} };
+
+      it('adds its hosts to the default ones, which it cannot remove', () => {
+        assert.deepEqual(mergeConfig(defaults, { sharedHosts: [ 'gitlab.com', 'wiki.example.org' ] }).sharedHosts, [ 'github.com', 'gitlab.com', 'wiki.example.org' ]);
+      });
+
+      // A file that only raises a limit used to empty the list of hosts
+      it('keeps the default hosts when it only sets a limit', () => {
+        assert.deepEqual(mergeConfig(defaults, { limits: { files: 20 } }), { sharedHosts: [ 'github.com', 'gitlab.com' ], limits: { files: 20 } });
+      });
+
+      it('refuses hosts that are not a list of names', () => {
+        assert.throws(() => mergeConfig(defaults, { sharedHosts: 'wiki.example.org' }), /not a list/);
+      });
     });
 
     it('refuses a location moved on a host where anyone can publish in a pull request', () => {

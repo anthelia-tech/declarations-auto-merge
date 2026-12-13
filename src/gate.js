@@ -17,6 +17,26 @@ export const NO_AUTO_MERGE_LABEL = 'no auto-merge';
 
 export const DEFAULT_LIMITS = { files: 10, fileBytes: 200_000, depth: 32, urlLength: 2048, combine: 20 };
 
+const DEFAULT_CONFIG_PATH = fileURLToPath(new URL('./config.json', import.meta.url));
+
+// The file of a collection adds to the default configuration: its hosts join the default ones, which it cannot remove, and its limits replace the default ones it sets
+export function mergeConfig(defaults, own = {}) {
+  if (own.sharedHosts !== undefined && !(Array.isArray(own.sharedHosts) && own.sharedHosts.every(host => typeof host === 'string'))) {
+    throw new Error('the "sharedHosts" of the configuration is not a list of host names');
+  }
+
+  return {
+    sharedHosts: [...new Set([ ...defaults.sharedHosts, ...(own.sharedHosts ?? []) ])],
+    limits: { ...defaults.limits, ...own.limits },
+  };
+}
+
+export function loadConfig(path) {
+  const defaults = JSON.parse(fs.readFileSync(DEFAULT_CONFIG_PATH));
+
+  return path ? mergeConfig(defaults, JSON.parse(fs.readFileSync(path))) : defaults;
+}
+
 export class Refusal extends Error {}
 
 function refuse(reason) {
@@ -539,13 +559,13 @@ function main() {
     options: {
       repository: { type: 'string', default: '.' },
       pulls: { type: 'string' },
-      config: { type: 'string', default: fileURLToPath(new URL('./config.json', import.meta.url)) },
+      config: { type: 'string' },
       'main-ref': { type: 'string', default: 'refs/remotes/origin/main' },
       output: { type: 'string' },
     },
   });
 
-  const config = JSON.parse(fs.readFileSync(options.config));
+  const config = loadConfig(options.config);
   const pullRequests = JSON.parse(fs.readFileSync(options.pulls));
   const git = createGit(options.repository);
   const decisions = pullRequests.map(pullRequest => evaluate({ pullRequest, git, config, mainRef: options['main-ref'] }));

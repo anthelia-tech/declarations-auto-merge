@@ -137,7 +137,7 @@ The workflow runs three jobs:
 
 1. **evaluate** reads every open pull request from Git objects, without checking it out or running any of its code, applies the rules of `src/gate.js`, and reads the tests of the collection on the pull requests that the rules accept. It does not validate the declarations itself: the tests of the collection already do, on each pull request, and decide its merge anyway through the protection of `main`;
 2. **report** writes a single comment on each pull request it evaluates, edited in place on later runs, that tells where it stands: why it is not merged, or that it will be. On the pull requests whose state and files the rules accept, unless they change more than how documents are extracted, it also sets an `automatic merge` status, whose *Details* link leads to the failing test if any;
-3. **merge** evaluates each pull request and reads its tests again just before merging it, then approves it and squash-merges it as a GitHub App, with a title and a message written by the workflow. A merge that GitHub cannot do yet is tried again a few seconds later; a refused merge dismisses the approval, and a commit is tried at most three runs in a row before the comment and the status of the pull request leave it to a maintainer. It closes the issues the pull request fixes, labels it `auto-merged`, and replaces its comment with one that says it was merged because it meets the criteria above, without a review by a person, which remains welcome.
+3. **merge** evaluates each pull request and reads its tests again just before merging it, then approves it and squash-merges it as a GitHub App, with a title and a message written by the workflow. A merge that GitHub cannot do yet is tried again a few seconds later; a refused merge dismisses the approval, and a commit is tried by at most three runs before the comment and the status of the pull request leave it to a maintainer. It closes the issues the pull request fixes, labels it `auto-merged`, and replaces its comment with one that says it was merged because it meets the criteria above, without a review by a person, which remains welcome.
 
 The scripts are always checked out at the commit of the workflow that runs (`job.workflow_sha`), so pinning the workflow pins the rules as well.
 
@@ -235,15 +235,15 @@ Follow these steps in order:
 | `app-client-id` | none | Client ID of the App. Without it, nothing is merged: pull requests are only evaluated and commented. |
 | `required-checks` | none | Names of the tests that must be on a pull request and pass before it is merged, one per line or separated by commas, such as those the protection of `main` requires. Without it, any test that passes counts, and only the protection of `main` stops a pull request whose required tests have not run yet: the run then warns. |
 | `merge-limit` | `2` | Maximum number of pull requests merged in one run. |
-| `config` | `src/config.json` of this repository | Path, in the collection, of a file that replaces the default configuration: see [Configuration](#configuration). |
+| `config` | `src/config.json` of this repository | Path, in the collection, of a file that adds to the default configuration: see [Configuration](#configuration). |
 
 ### Configuration
 
-The default configuration, [`src/config.json`](src/config.json), lists the hosts where anyone can publish, such as `github.com`: on these hosts and their subdomains, an address cannot change automatically. A collection can replace it with its own file, such as `.github/auto-merge.json`:
+The default configuration, [`src/config.json`](src/config.json), lists the hosts where anyone can publish, such as `github.com`, a policy generator such as `iubenda.com` or a storage service such as `googleapis.com`: on these hosts and their subdomains, an address cannot change automatically, since the new address could lead to a page written by the author of the pull request, which the tests would fetch and read without fault. A collection can add to it with its own file, such as `.github/auto-merge.json`:
 
 ```json
 {
-  "sharedHosts": [ "github.com", "githubusercontent.com", "gitlab.com", "wiki.example.org" ],
+  "sharedHosts": [ "wiki.example.org" ],
   "limits": { "files": 20 }
 }
 ```
@@ -258,7 +258,7 @@ and give its path, from the root of the collection, in the `config` input of its
 
 The workflow reads the file on `main`, so a pull request cannot change the configuration that applies to it. A pull request that changes the file is never merged automatically, as it is outside the declarations directory.
 
-The file replaces the default one as a whole: a `sharedHosts` list left out is empty, so copy the default list and add to it. A limit left out keeps its default value:
+Its `sharedHosts` join the default ones, which a collection cannot remove: a pull request that changes an address on one of them is left to a maintainer. A limit left out keeps its default value:
 
 | Limit | Default | What it bounds |
 |---|---|---|
