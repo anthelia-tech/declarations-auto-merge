@@ -204,12 +204,19 @@ async function main() {
   const { decisions } = JSON.parse(fs.readFileSync(options.decisions));
   const git = createGit('.');
   const dryRun = options['dry-run'];
+  // The checkout keeps no credentials, which a private repository needs: the token is given to Git through its environment, for these fetches only
+  const gitEnvironment = {
+    ...process.env,
+    GIT_CONFIG_COUNT: '1',
+    GIT_CONFIG_KEY_0: `http.${server}/.extraheader`,
+    GIT_CONFIG_VALUE_0: `AUTHORIZATION: basic ${Buffer.from(`x-access-token:${process.env.GITHUB_TOKEN}`).toString('base64')}`,
+  };
 
   const result = await mergeAll(decisions, {
     reader: createGitHub({ token: process.env.GITHUB_TOKEN, repository }),
     merger: createGitHub({ token: process.env.MERGE_TOKEN, repository }),
     reevaluate(pullRequest) {
-      execFileSync('git', [ 'fetch', '--quiet', 'origin', '+refs/heads/main:refs/remotes/origin/main', `+refs/pull/${pullRequest.number}/head:refs/pr/${pullRequest.number}` ]);
+      execFileSync('git', [ 'fetch', '--quiet', 'origin', '+refs/heads/main:refs/remotes/origin/main', `+refs/pull/${pullRequest.number}/head:refs/pr/${pullRequest.number}` ], { env: gitEnvironment });
 
       return evaluate({ pullRequest, git, config });
     },

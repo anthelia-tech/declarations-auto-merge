@@ -143,7 +143,7 @@ The scripts are always checked out at the commit of the workflow that runs (`job
 
 ## Use in a collection
 
-The workflow relies on the settings below, without which it could merge what a maintainer should review. Replace `ORGANIZATION` and `COLLECTION` with the names of the organization and of the collection on GitHub. On a private repository, branch protection and environments require a paid GitHub plan.
+The workflow relies on the settings below, without which it could merge what a maintainer should review. Replace `ORGANIZATION` and `COLLECTION` with the names of the organization and of the collection on GitHub. On a private repository, branch protection and environments require a paid GitHub plan; the workflow fetches the pull requests with the token of the run.
 
 A collection chooses when the workflow runs, through the `schedule` of its own workflow, and sets its [inputs](#inputs): the App, the tests a pull request needs, the number of merges per run and a [configuration](#configuration) file, which lists the hosts where anyone can publish and sets the limits. Everything else is fixed: the rules of [What is merged](#what-is-merged), the `main` branch, the `auto-merge` environment and its `AUTO_MERGE_APP_PRIVATE_KEY` secret, the `no auto-merge` and `auto-merged` labels, the `automatic merge` status and the squash merge. A collection whose default branch is not `main` cannot use the workflow.
 
