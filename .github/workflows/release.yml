@@ -8,6 +8,11 @@ on:
 permissions:
   contents: read
 
+# Two pull requests merged one after the other would otherwise release at the same time, from the same commit: the second one would fail to push
+concurrency:
+  group: release
+  cancel-in-progress: false
+
 jobs:
   changelog:
     uses: ./.github/workflows/changelog.yml
@@ -22,6 +27,8 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          # The latest main, which an earlier release may have moved since this pull request was merged
+          ref: main
           token: ${{ secrets.RELEASE_BOT_GITHUB_TOKEN }}
       - name: Configure Git author
         run: |
@@ -60,6 +67,8 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          # The latest main, which an earlier release may have moved since this pull request was merged
+          ref: main
           token: ${{ secrets.RELEASE_BOT_GITHUB_TOKEN }}
       - name: Configure Git author
         run: |
