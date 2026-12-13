@@ -44,6 +44,19 @@ async function closeLinkedIssues(reader, { number: pullRequestNumber, services }
   }
 }
 
+// A required test that is not on the pull request is pending too, but nothing runs: a misspelled name in required-checks would otherwise read as tests that never finish
+export function notPassingOutcome({ state, missing = [] }) {
+  if (state !== 'pending') {
+    return 'Not merged: its tests do not pass';
+  }
+
+  if (missing.length) {
+    return `Not merged yet: waiting for ${missing.join(', ')}, which is not on the pull request, a later run merges it once ${missing.length > 1 ? 'they pass' : 'it passes'}`;
+  }
+
+  return 'Not merged yet: its tests are running, a later run merges it once they pass';
+}
+
 // Merges the pull requests that the evaluation accepts and whose tests pass, up to the limit, and returns what happened to each.
 // reader acts with the token of the workflow, merger with the one of the App; reevaluate(pullRequest) fetches main and the pull request again and applies the rules
 export async function mergeAll(decisions, { reader, merger, reevaluate, required = [], limit, dryRun = false, login, repository, runUrl, criteriaUrl, pause = sleep, log = console.log }) {
@@ -79,7 +92,7 @@ export async function mergeAll(decisions, { reader, merger, reevaluate, required
     }
 
     if (decision.checks.state !== 'success') {
-      record(decision.number, decision.checks.state === 'pending' ? 'Not merged yet: its tests are running, a later run merges it once they pass' : 'Not merged: its tests do not pass', { known: true });
+      record(decision.number, notPassingOutcome(decision.checks), { known: true });
       continue;
     }
 
