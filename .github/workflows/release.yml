@@ -16,6 +16,8 @@ jobs:
   release:
     needs: [ changelog, test ]
     if: github.event.pull_request.merged == true && needs.changelog.outputs.release-type != 'no-release'
+    # The token of the bot, an administrator of this repository, is kept in this environment, which only main can use: a workflow pushed on another branch cannot read it
+    environment: release
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -52,6 +54,8 @@ jobs:
   clean_changelog:
     if: github.event.pull_request.merged == true && needs.changelog.outputs.release-type == 'no-release'
     needs: [ changelog ]
+    # The token of the bot, an administrator of this repository, is kept in this environment, which only main can use: a workflow pushed on another branch cannot read it
+    environment: release
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
