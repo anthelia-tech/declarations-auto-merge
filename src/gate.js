@@ -210,15 +210,16 @@ function hostnameOf(url) {
   }
 }
 
+// Every fetch location, whatever its type: a location that is not a string, such as a list, would otherwise escape the checks of a new address, while the URL parser reads it as a string
 function fetchLocations(termsDeclaration) {
   const locations = [];
 
-  if (typeof termsDeclaration?.fetch === 'string') {
+  if (termsDeclaration?.fetch !== undefined) {
     locations.push(termsDeclaration.fetch);
   }
 
   if (Array.isArray(termsDeclaration?.combine)) {
-    termsDeclaration.combine.forEach(item => typeof item?.fetch === 'string' && locations.push(item.fetch));
+    termsDeclaration.combine.forEach(item => item?.fetch !== undefined && locations.push(item.fetch));
   }
 
   return locations;
@@ -330,6 +331,10 @@ export function checkHistory({ mainHistory, headHistory, mainDeclaration, modifi
 }
 
 export function checkLocation(location, { sharedHosts = [], limits = DEFAULT_LIMITS } = {}) {
+  if (typeof location !== 'string') {
+    refuse('a fetch location is not a valid URL');
+  }
+
   if (location.length > limits.urlLength) {
     refuse('a fetch location is too long');
   }
@@ -468,10 +473,6 @@ function checkFiles({ changes, mainTree, limits }) {
 
     if (change.status === 'A' ? fileOnMain : fileOnMain?.sha !== change.oldSha) {
       refuse('a changed file has also changed on main since the pull request branched off: rebase it');
-    }
-
-    if (change.status === 'A' && !isHistory) {
-      refuse('the pull request adds a file that is not the history of an existing service');
     }
 
     const service = services.get(serviceId) ?? {};

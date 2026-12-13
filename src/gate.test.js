@@ -369,6 +369,7 @@ describe('gate', () => {
     it('refuses an IPv4 address', () => refuses('https://169.254.169.254/latest', /IP address/));
     it('refuses an IPv4 address written as a number', () => refuses('https://2130706433/', /canonical/));
     it('refuses an IPv6 address', () => refuses('https://[::1]/', /IP address/));
+    it('refuses a location that is not a string', () => refuses(['https://service.example/terms'], /not a valid URL/));
     it('refuses a host without a domain', () => refuses('https://localhost/terms', /public domain/));
     it('refuses an internationalized host', () => refuses('https://xn--80ak6aa92e.com/', /internationalized/));
     it('refuses a host where anyone can publish', () => refuses('https://someone.shared.example/terms', /anyone can publish/));
@@ -415,6 +416,13 @@ describe('gate', () => {
       const pullRequest = openPullRequest({ 'declarations/Service.json': json(fixedDeclaration({ fetch: 'https://service.example/someone/terms' })), 'declarations/Service.history.json': json(fixedHistory()) });
 
       assertRefused(decide(pullRequest, { ...CONFIG, sharedHosts: ['service.example'] }), /anyone can publish/);
+    });
+
+    // The URL parser reads a list as a string: the host would then look unchanged, and the location escape every check
+    it('refuses a location given as a list in a pull request', () => {
+      const pullRequest = openPullRequest({ 'declarations/Service.json': json(fixedDeclaration({ fetch: ['http://user:secret@service.example:8443/terms'] })), 'declarations/Service.history.json': json(fixedHistory()) });
+
+      assertRefused(decide(pullRequest), /not a valid URL/);
     });
 
     it('refuses such a location in a pull request', () => {

@@ -100,6 +100,7 @@ The examples change `declarations/Example.json` and `declarations/Example.histor
 | a declaration combines too many documents | A `combine` of more than 20 documents | Once updated |
 | **New address** | | |
 | a fetch location is too long | An address of more than 2,048 characters | Once updated |
+| a fetch location is not a valid URL | `"fetch": [ "https://example.com/legal" ]`, a list instead of an address | Once updated |
 | a fetch location does not use https | `http://example.com/terms` | Once updated |
 | a fetch location holds credentials | `https://user:secret@example.com/terms` | Once updated |
 | a fetch location sets a port | `https://example.com:8443/terms` | Once updated |

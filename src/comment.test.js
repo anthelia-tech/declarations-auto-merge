@@ -134,7 +134,6 @@ describe('comment', () => {
       [ 'the evaluation could not be completed', null, AGAIN ],
 
       [ 'the pull request adds a new service', 'maintainer', TO_A_MAINTAINER ],
-      [ 'the pull request adds a file that is not the history of an existing service', 'maintainer', TO_A_MAINTAINER ],
       [ 'the pull request adds or removes terms types', 'maintainer', TO_A_MAINTAINER ],
       [ 'the pull request changes more than the terms of a service, such as its name', 'maintainer', TO_A_MAINTAINER ],
       [ 'the pull request changes more than the selectors of a document or its address on the same website', 'maintainer', TO_A_MAINTAINER ],

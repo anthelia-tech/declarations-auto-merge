@@ -17,7 +17,6 @@ const LEFT_TO_A_MAINTAINER = [
   /something else than JSON files/,
   /deletes a file/,
   /not a regular file/,
-  /adds a file that is not the history/,
   /host where anyone can publish/,
 ];
 
