@@ -46,7 +46,7 @@ and keeps the former declaration in `declarations/Example.history.json`, valid u
 
 At its next run, the workflow comments on the pull request:
 
-> Thank you for this contribution! It can be merged automatically, as it meets the criteria for an automatic merge: it only adjusts how we extract the Terms of Service of Example, a document we already track. Its tests pass: it will be merged within the next hours.
+> Thank you for this contribution! It can be merged automatically, as it meets the criteria for an automatic merge: it only adjusts how we extract the Terms of Service of Example, a document we already track. Its tests pass: it will be merged by this run of the automatic merge or the next one.
 
 ## What is not merged
 
@@ -227,7 +227,7 @@ Follow these steps in order:
          AUTO_MERGE_APP_PRIVATE_KEY: ${{ secrets.AUTO_MERGE_APP_PRIVATE_KEY }}
    ```
 
-   The `cron` sets how often the workflow runs: every hour here, which the delays given in this README and in the comments, such as "within the hour", assume. The caller has to pass the secret, as above: a secret that is not passed is an empty string, which the merge job refuses. `required-checks` names the jobs of the tests of the collection as GitHub shows them on a pull request, such as `validate_schema`, or `test / validate_schema` for a job of a workflow that another one calls.
+   The `cron` sets how often the workflow runs: every hour here. The comments name no delay, only the next run, so that they hold whatever the collection chooses. The caller has to pass the secret, as above: a secret that is not passed is an empty string, which the merge job refuses. `required-checks` names the jobs of the tests of the collection as GitHub shows them on a pull request, such as `validate_schema`, or `test / validate_schema` for a job of a workflow that another one calls.
 
 ### Inputs
 

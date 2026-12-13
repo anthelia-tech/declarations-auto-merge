@@ -106,7 +106,7 @@ export function commentFor(decision, { criteriaUrl, mergesEnabled = true }) {
 
     return body(
       `${THANKS} It cannot be merged automatically yet, because ${reasonOf(decision)}.`,
-      `Once you update the pull request, it will be checked again within the hour. If the change cannot be made this way, ${MAINTAINER_REVIEW}.`,
+      `Once you update the pull request, it will be checked again at the next run of the automatic merge. If the change cannot be made this way, ${MAINTAINER_REVIEW}.`,
     );
   }
 
@@ -130,7 +130,7 @@ export function commentFor(decision, { criteriaUrl, mergesEnabled = true }) {
   }
 
   if (decision.checks.state === 'success') {
-    return body(`${meets} Its tests pass: it will be merged within the next hours.`);
+    return body(`${meets} Its tests pass: it will be merged by this run of the automatic merge or the next one.`);
   }
 
   const failing = list(decision.checks.failing.map(({ name, url }) => (url ? `[${name}](${url})` : name)));
