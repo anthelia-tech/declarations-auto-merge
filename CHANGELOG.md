@@ -13,6 +13,15 @@ All changes that impact users of this workflow are documented in this file, in t
 - Try a refused merge again within the run and in the next runs, up to three times per commit, then say in the comment and the status of the pull request that a maintainer reviews it: the merge job now sets statuses, which the `statuses: write` permission of the call documented in the README already allows
 - Add the hosts of the configuration file of a collection to the default ones instead of replacing them: a collection that copied the default list into its file can keep only its own hosts
 - Leave to a maintainer an address that changes on more hosts where anyone can publish, such as policy generators, help centers, storage services and social networks
+- Say in the comments, the statuses and the summary that automatic merges are off when no `app-client-id` is given, instead of promising a merge
+- Close only the issues linked to a merged pull request whose title names one of the services it changes, and leave the others to a maintainer
+- Refuse a new fetch location that is not a string, such as a list, which escaped the checks of a new address
+- Refer to the next run of the automatic merge instead of a delay in the comments, since each collection chooses its schedule
+- Run the workflow on Node 24
+
+### Fixed
+
+- Fetch the pull requests with the token of the run, so that a private collection can use the workflow
 
 ## 1.0.0 - 2026-12-01
 
