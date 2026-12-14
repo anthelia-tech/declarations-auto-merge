@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
 import { MERGE_ATTEMPTS, REVIEW_MARKER } from './github.js';
-import { isAbout, MERGE_TRIES, MERGED_LABEL, mergeAll, summaryOf } from './merge.js';
+import { isAbout, MERGE_TRIES, MERGED_LABEL, mergeAll, notPassingOutcome, summaryOf } from './merge.js';
 
 const LOGIN = 'app[bot]';
 const files = [{ path: 'declarations/Forbes.json', sha: 'blob' }];
@@ -160,6 +160,14 @@ describe('merge', () => {
     assert.ok(outcomes.every(({ known }) => known));
   });
 
+  it('names the required tests that are not on the pull request, instead of calling them running', async () => {
+    const repository = fakeRepository();
+    const { merged, outcomes } = await run([decision(1, { checks: { state: 'pending', failing: [], missing: ['validate_shema'] } })], repository);
+
+    assert.equal(merged, 0);
+    assert.equal(outcomes[0].outcome, 'Not merged yet: waiting for validate_shema, which is not on the pull request, a later run merges it once it passes');
+  });
+
   it('does not merge a pull request that changed since it was evaluated', async () => {
     const repository = fakeRepository();
     const { merged, outcomes } = await run([decision(1)], repository, { reevaluate: () => ({ eligible: false, reason: 'a file is too large', files: [] }) });
@@ -285,4 +293,12 @@ describe('merge', () => {
       assert.match(summaryOf({ outcomes: [] }, { pullRequestLink: link }), /This run merged no pull request\./);
     });
   });
+});
+
+describe('notPassingOutcome', () => {
+  it('tells that the tests do not pass', () => assert.equal(notPassingOutcome({ state: 'failure', failing: [{ name: 'lint' }], missing: [] }), 'Not merged: its tests do not pass'));
+
+  it('tells that the tests are running', () => assert.equal(notPassingOutcome({ state: 'pending', failing: [], missing: [] }), 'Not merged yet: its tests are running, a later run merges it once they pass'));
+
+  it('names several missing tests', () => assert.match(notPassingOutcome({ state: 'pending', failing: [], missing: [ 'lint', 'absent_check' ] }), /waiting for lint, absent_check, .* once they pass$/));
 });
